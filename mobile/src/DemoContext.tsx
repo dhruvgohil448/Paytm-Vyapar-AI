@@ -9,6 +9,18 @@ import type { Campaign, CreditOffer, ForecastItem, Ledger, LedgerEntry, Soundbox
 import { UDHAR, type UdharBill } from "./udhar";
 import { nextDeliveryDate, type RestockOrder } from "./vendors";
 
+export type RestockCreditLoan = {
+  id: string;
+  productName: string;
+  vendorName: string;
+  principal: number;
+  totalRepayable: number;
+  paidSoFar: number;
+  dailyDeduction: number;
+  daysLeft: number;
+  disbursedDate: string;
+};
+
 export type RestockIntent = {
   sku: string;
   units: number;
@@ -35,6 +47,10 @@ type DemoValue = {
   restockIntent: RestockIntent | null;
   cashOnHand: string;
   setCashOnHand: (amount: string) => void;
+  restockLoans: RestockCreditLoan[];
+  drawRestockCredit: (loan: Omit<RestockCreditLoan, "id">) => void;
+  settleRestockLoan: (loanId: string) => void;
+  payRestockCredit: () => void;
   settleVendorDue: (orderId: string) => void;
   udharBills: UdharBill[];
   settleUdhar: (billId: string) => void;
@@ -115,6 +131,19 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [watchSkus, setWatchSkus] = useState<string[]>([]);
   const [restocks, setRestocks] = useState<RestockOrder[]>([]);
   const [cashOnHand, setCashOnHandState] = useState("6500.00");
+  const [restockLoans, setRestockLoans] = useState<RestockCreditLoan[]>([
+    {
+      id: "loan-1",
+      productName: "Fortune Sunflower Oil (15L)",
+      vendorName: "Balaji Traders",
+      principal: 3000,
+      totalRepayable: 3045,
+      paidSoFar: 1845,
+      dailyDeduction: 203,
+      daysLeft: 6,
+      disbursedDate: "19 Nov",
+    },
+  ]);
   const [udharBills, setUdharBills] = useState<UdharBill[]>(UDHAR);
   const [paytmTestReceipts, setPaytmTestReceipts] = useState<LedgerEntry[]>([]);
   const testPaytmTick = useRef(0);
@@ -247,6 +276,32 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const setCashOnHand = useCallback((amount: string) => {
     setCashOnHandState(amount);
+  }, []);
+
+  const drawRestockCredit = useCallback((loan: Omit<RestockCreditLoan, "id">) => {
+    setRestockLoans((current) => [{ ...loan, id: `loan-${Date.now()}` }, ...current]);
+    setCashOnHandState((current) => (Number(current) + loan.principal).toFixed(2));
+  }, []);
+
+  const settleRestockLoan = useCallback((loanId: string) => {
+    setRestockLoans((current) => {
+      const loan = current.find((item) => item.id === loanId);
+      if (loan) {
+        const due = loan.totalRepayable - loan.paidSoFar;
+        setCashOnHandState((cash) => Math.max(0, Number(cash) - due).toFixed(2));
+      }
+      return current.filter((item) => item.id !== loanId);
+    });
+  }, []);
+
+  const payRestockCredit = useCallback(() => {
+    setRestockLoans((current) => {
+      const due = current.reduce((sum, loan) => sum + (loan.totalRepayable - loan.paidSoFar), 0);
+      if (due > 0) {
+        setCashOnHandState((cash) => Math.max(0, Number(cash) - due).toFixed(2));
+      }
+      return [];
+    });
   }, []);
 
   const settleVendorDue = useCallback((orderId: string) => {
@@ -570,6 +625,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       cashOnHand,
       setCashOnHand,
+      restockLoans,
+      drawRestockCredit,
+      settleRestockLoan,
+      payRestockCredit,
       settleVendorDue,
       udharBills,
       settleUdhar,
@@ -612,6 +671,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       cashOnHand,
       setCashOnHand,
+      restockLoans,
+      drawRestockCredit,
+      settleRestockLoan,
+      payRestockCredit,
       settleVendorDue,
       udharBills,
       settleUdhar,

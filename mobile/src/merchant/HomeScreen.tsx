@@ -25,9 +25,11 @@ import { shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
 import { colors, rupee, SHOP_NAME } from "../theme";
-import { phoneLabel, remindUdhar, udharTotal } from "../udhar";
+import { phoneLabel, udharTotal, type UdharBill } from "../udhar";
+import { WHOLESALERS } from "../vendors";
 import { ErrorNote } from "../ui";
 import { PaytmTodaySheet, paytmTotalToday } from "./PaytmTodayScreen";
+import { RemindLanguageSheet } from "./RemindLanguageSheet";
 import { vendorDueTotal, VendorDuesSheet } from "./VendorDuesScreen";
 
 type Props = CompositeScreenProps<
@@ -65,12 +67,17 @@ export function HomeScreen({ navigation }: Props) {
   const udhar = udharTotal(demo.udharBills);
   const reminders = demo.udharBills.slice(0, 3);
   const [editingCash, setEditingCash] = useState(false);
+  const [payingPaytm, setPayingPaytm] = useState(false);
+  const [paytmPin, setPaytmPin] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const paytmPending = demo.restockLoans.reduce((sum, loan) => sum + (loan.totalRepayable - loan.paidSoFar), 0);
   const [paytmSheetOpen, setPaytmSheetOpen] = useState(false);
   const [vendorSheet, setVendorSheet] = useState(false);
   const [cashMode, setCashMode] = useState<"exact" | "add" | "expense">("exact");
   const [cashDraft, setCashDraft] = useState(demo.cashOnHand);
   const [cashError, setCashError] = useState<string | null>(null);
   const [reminded, setReminded] = useState<string | null>(null);
+  const [remindBill, setRemindBill] = useState<UdharBill | null>(null);
   const announcement = demo.soundbox?.last_announcement ?? "";
 
   if (demo.loading && demo.inventory.length === 0) {
@@ -201,6 +208,23 @@ export function HomeScreen({ navigation }: Props) {
           </Pressable>
         </View>
 
+        {paytmPending > 0 ? (
+          <Pressable
+            style={styles.paytmDue}
+            onPress={() => {
+              setPaytmPin("");
+              setPinError(null);
+              setPayingPaytm(true);
+            }}
+          >
+            <View style={styles.paytmDueCopy}>
+              <Text style={styles.paytmDueLabel}>Pending payment to Paytm</Text>
+              <Text style={styles.paytmDueHint}>Tap to pay this restock credit</Text>
+            </View>
+            <Text style={styles.paytmDueAmount}>{rupee(paytmPending.toFixed(2))}</Text>
+          </Pressable>
+        ) : null}
+
         <View style={styles.body}>
           <ErrorNote message={demo.error} />
 
@@ -277,16 +301,12 @@ export function HomeScreen({ navigation }: Props) {
                   <Text style={styles.stockName}>{bill.name}</Text>
                   <Text style={styles.stockMeta}>+91 {phoneLabel(bill.phone)}</Text>
                   <Text style={styles.remindDue}>{rupee(bill.amount)} · {bill.item}</Text>
-                  {reminded === bill.id ? <Text style={styles.reminded}>WhatsApp reminder is ready to send.</Text> : null}
+                  {reminded === bill.id ? <Text style={styles.reminded}>Message and QR photo are ready in WhatsApp.</Text> : null}
                 </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remind ${bill.name} on WhatsApp`}
-                  onPress={() => {
-                    if (remindUdhar(bill)) {
-                      setReminded(bill.id);
-                    }
-                  }}
+                  onPress={() => setRemindBill(bill)}
                   style={styles.bell}
                 >
                   <Ionicons name="notifications" size={18} color="#FFFFFF" />
@@ -296,9 +316,24 @@ export function HomeScreen({ navigation }: Props) {
           </View>
 
           <Pressable style={styles.vendors} onPress={() => navigation.navigate("Vendors")}>
-            <Ionicons name="storefront" size={18} color={NAVY} />
-            <Text style={styles.vendorsText}>Vendors</Text>
-            <Ionicons name="chevron-forward" size={16} color={SLATE} />
+            <View style={styles.vendorBadge}>
+              <Ionicons name="storefront" size={18} color="#FFFFFF" />
+            </View>
+            <View style={styles.vendorCopy}>
+              <Text style={styles.vendorsText}>Vendors</Text>
+              <Text style={styles.vendorHint}>{WHOLESALERS.length} wholesalers with shop photos</Text>
+            </View>
+            <View style={styles.vendorFaces}>
+              {WHOLESALERS.slice(0, 3).map((vendor, index) => (
+                <Image
+                  key={vendor.id}
+                  source={vendor.image}
+                  style={[styles.vendorFace, index === 0 && styles.vendorFaceFirst]}
+                  fadeDuration={0}
+                />
+              ))}
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={NAVY} />
           </Pressable>
 
           <View style={styles.box}>
@@ -416,6 +451,68 @@ export function HomeScreen({ navigation }: Props) {
         </KeyboardAvoidingView>
       </Modal>
 
+      <Modal visible={payingPaytm} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPayingPaytm(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
+          <Pressable
+            style={[styles.sheetBackdrop, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
+            onPress={() => setPayingPaytm(false)}
+          >
+            <Pressable style={styles.popup} onPress={() => undefined}>
+              <View style={styles.popupBody}>
+                <View style={styles.popupHead}>
+                  <View style={styles.popupTitles}>
+                    <Text style={styles.popupTitle} numberOfLines={1}>Pay Paytm</Text>
+                    <Text style={styles.popupBalance} numberOfLines={2}>Restock credit due from the shop</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPayingPaytm(false)} style={styles.popupClose}>
+                    <Ionicons name="close" size={18} color={SLATE} />
+                  </Pressable>
+                </View>
+                <Text style={styles.pinAmount}>{rupee(paytmPending.toFixed(2))}</Text>
+                <Text style={styles.fieldLabel}>Enter demo PIN</Text>
+                <TextInput
+                  value={paytmPin}
+                  onChangeText={(value) => {
+                    setPaytmPin(value.replace(/\D/g, "").slice(0, 4));
+                    setPinError(null);
+                  }}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={4}
+                  placeholder="••••"
+                  placeholderTextColor="#CBD5E1"
+                  style={styles.pinInput}
+                />
+                <Text style={styles.pinHint}>Dummy PIN is 1234</Text>
+                {pinError ? <Text style={styles.cashError}>{pinError}</Text> : null}
+                <Pressable
+                  onPress={() => {
+                    if (paytmPin !== "1234") {
+                      setPinError("Wrong PIN. Use 1234 for this demo.");
+                      return;
+                    }
+                    demo.payRestockCredit();
+                    setPayingPaytm(false);
+                    setPaytmPin("");
+                  }}
+                  style={styles.saveCash}
+                >
+                  <Text style={styles.saveCashText}>Pay {rupee(paytmPending.toFixed(2))}</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <RemindLanguageSheet
+        bill={remindBill}
+        onClose={() => setRemindBill(null)}
+        onSent={(sent) => {
+          setReminded(sent.id);
+          setRemindBill(null);
+        }}
+      />
       <PaytmTodaySheet visible={paytmSheetOpen} onClose={() => setPaytmSheetOpen(false)} />
       <VendorDuesSheet visible={vendorSheet} onClose={() => setVendorSheet(false)} />
     </View>
@@ -506,6 +603,63 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "800",
+  },
+  paytmDue: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: "#00BAF2",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  paytmDueCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  paytmDueLabel: {
+    color: NAVY,
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  paytmDueHint: {
+    color: SLATE,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  paytmDueAmount: {
+    color: NAVY,
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  pinAmount: {
+    color: NAVY,
+    fontSize: 34,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  pinInput: {
+    borderWidth: 1,
+    borderColor: LINE,
+    borderRadius: 14,
+    backgroundColor: "#F8FAFC",
+    minHeight: 56,
+    textAlign: "center",
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: 10,
+    color: INK,
+  },
+  pinHint: {
+    color: SLATE,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
   },
   grid: {
     flexDirection: "row",
@@ -745,20 +899,53 @@ const styles = StyleSheet.create({
   },
   vendors: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: LINE,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: "#BFDBFE",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  vendorsText: {
+  vendorBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: NAVY,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vendorCopy: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  vendorsText: {
     color: NAVY,
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  vendorHint: {
+    color: SLATE,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  vendorFaces: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  vendorFace: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    marginLeft: -8,
+    backgroundColor: "#E2E8F0",
+  },
+  vendorFaceFirst: {
+    marginLeft: 0,
   },
   box: {
     backgroundColor: "#FFFFFF",

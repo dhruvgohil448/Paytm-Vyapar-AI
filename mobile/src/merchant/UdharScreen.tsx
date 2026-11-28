@@ -6,8 +6,9 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import { cardShadow, colors, rupee } from "../theme";
-import { phoneLabel, remindUdhar, udharTotal, type UdharBill } from "../udhar";
+import { phoneLabel, udharTotal, type UdharBill } from "../udhar";
 import { BackButton, ScreenScroll } from "../ui";
+import { RemindLanguageSheet } from "./RemindLanguageSheet";
 
 type Props = NativeStackScreenProps<MerchantStackParamList, "Udhar">;
 
@@ -78,7 +79,7 @@ export function UdharScreen({ navigation }: Props) {
   const bills = demo.udharBills;
   const people = bills.length === 1 ? "customer" : "customers";
   const [remindedAt, setRemindedAt] = useState<Record<string, string>>({});
-  const [failed, setFailed] = useState<string | null>(null);
+  const [remindBill, setRemindBill] = useState<UdharBill | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -126,8 +127,6 @@ export function UdharScreen({ navigation }: Props) {
         </Pressable>
       </View>
 
-      {failed ? <Text style={styles.failed}>{failed}</Text> : null}
-
       {bills.length === 0 ? (
         <Text style={styles.empty}>Tap + Add Udhar when a customer takes goods on credit.</Text>
       ) : (
@@ -136,15 +135,7 @@ export function UdharScreen({ navigation }: Props) {
             key={bill.id}
             bill={bill}
             remindedAt={remindedAt[bill.id] ?? null}
-            onRemind={() => {
-              const opened = remindUdhar(bill);
-              if (!opened) {
-                setFailed("This number cannot open WhatsApp.");
-                return;
-              }
-              setFailed(null);
-              setRemindedAt((current) => ({ ...current, [bill.id]: clockNow() }));
-            }}
+            onRemind={() => setRemindBill(bill)}
             onPaid={() => demo.settleUdhar(bill.id)}
           />
         ))
@@ -180,6 +171,14 @@ export function UdharScreen({ navigation }: Props) {
           </Pressable>
         </Pressable>
       </Modal>
+      <RemindLanguageSheet
+        bill={remindBill}
+        onClose={() => setRemindBill(null)}
+        onSent={(sent) => {
+          setRemindedAt((current) => ({ ...current, [sent.id]: clockNow() }));
+          setRemindBill(null);
+        }}
+      />
     </View>
   );
 }

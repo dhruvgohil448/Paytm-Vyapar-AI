@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -33,7 +34,7 @@ function VendorBanner({
   image?: ReturnType<typeof require>;
 }) {
   if (image) {
-    return <Image source={image} style={styles.bannerImage} resizeMode="cover" fadeDuration={0} />;
+    return <Image source={image} style={styles.photo} resizeMode="cover" fadeDuration={0} />;
   }
   const [bg] = VENDOR_GRADIENTS[id] ?? ["#627D98", "#486581"];
   const initials = name
@@ -42,7 +43,7 @@ function VendorBanner({
     .map((w) => w[0])
     .join("");
   return (
-    <View style={[styles.bannerPlaceholder, { backgroundColor: bg }]}>
+    <View style={[styles.photo, styles.photoFallback, { backgroundColor: bg }]}>
       <Text style={styles.bannerInitials}>{initials}</Text>
     </View>
   );
@@ -76,21 +77,18 @@ export function VendorScreen({ navigation }: Props) {
           onPress={() => navigation.navigate("VendorProfile", { vendorId: vendor.id })}
         >
           <VendorBanner id={vendor.id} name={vendor.name} image={vendor.image} />
-          <View style={styles.cardBody}>
-            <View style={styles.cardCopy}>
-              <Text style={styles.vendorName}>{vendor.name}</Text>
-              <Text style={styles.vendorArea}>{vendor.area}</Text>
-            </View>
-            <View style={styles.priceBadge}>
-              <Text style={styles.priceLabel}>
-                {vendor.factor < 1
-                  ? `${Math.round((1 - vendor.factor) * 100)}% cheaper`
-                  : vendor.factor === 1
-                  ? "Market rate"
-                  : `${Math.round((vendor.factor - 1) * 100)}% costlier`}
-              </Text>
-            </View>
+          <View style={styles.cardCopy}>
+            <Text style={styles.vendorName} numberOfLines={1}>{vendor.name}</Text>
+            <Text style={styles.vendorArea} numberOfLines={1}>{vendor.area}</Text>
+            <Text style={styles.priceLabel}>
+              {vendor.factor < 1
+                ? `${Math.round((1 - vendor.factor) * 100)}% cheaper`
+                : vendor.factor === 1
+                ? "Market rate"
+                : `${Math.round((vendor.factor - 1) * 100)}% costlier`}
+            </Text>
           </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.navy} />
         </Pressable>
       ))}
       </ScrollView>
@@ -122,41 +120,32 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 18,
-    overflow: "hidden",
+    borderRadius: 16,
     borderWidth: 1.5,
     borderColor: colors.line,
-    shadowColor: "#0B1F33",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 2,
+    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
-  bannerImage: {
-    width: "100%",
-    height: 140,
+  photo: {
+    width: 84,
+    height: 84,
+    borderRadius: 14,
+    backgroundColor: "#E2E8F0",
   },
-  bannerPlaceholder: {
-    width: "100%",
-    height: 140,
+  photoFallback: {
     alignItems: "center",
     justifyContent: "center",
   },
   bannerInitials: {
     color: "#FFFFFF",
-    fontSize: 48,
+    fontSize: 22,
     fontWeight: "900",
-    opacity: 0.6,
-  },
-  cardBody: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
   },
   cardCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   vendorName: {

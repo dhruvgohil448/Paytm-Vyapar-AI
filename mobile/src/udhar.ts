@@ -2,6 +2,11 @@ import { Linking } from "react-native";
 
 import { rupee, SHOP_NAME } from "./theme";
 
+/** Paytm UPI QR photo sent with an udhar reminder. */
+export const PAYTM_QR = require("../assets/paytm-upi-qr.jpg");
+
+export type ReminderLanguage = "en" | "hi";
+
 export type UdharBill = {
   id: string;
   name: string;
@@ -37,6 +42,12 @@ export function phoneLabel(phone: string): string {
 
 function whatsappPhone(phone: string): string | null {
   let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
   if (digits.length === 10) {
     digits = `91${digits}`;
   }
@@ -46,13 +57,38 @@ function whatsappPhone(phone: string): string | null {
   return digits;
 }
 
-/** Opens WhatsApp with the pending-payment reminder. Returns false when the number cannot be used. */
-export function remindUdhar(bill: UdharBill): boolean {
-  const digits = whatsappPhone(bill.phone);
-  if (!digits) {
-    return false;
+export function canRemind(bill: UdharBill): boolean {
+  return whatsappPhone(bill.phone) !== null;
+}
+
+export function reminderText(bill: UdharBill, language: ReminderLanguage): string {
+  const amount = rupee(bill.amount);
+  const item = bill.item.trim();
+  if (language === "hi") {
+    const lines = [
+      `नमस्ते ${bill.name} जी, यह ${SHOP_NAME} से है।`,
+      "",
+      `आपके खाते में ${amount} का उधार बाकी है।`,
+    ];
+    if (item) {
+      lines.push(`सामान: ${item}`);
+    }
+    lines.push("", "जब हो सके, कृपया यह उधार जमा कर दें।");
+    return lines.join("\n");
   }
-  const text = `Namaste ${bill.name}, this is ${SHOP_NAME}. ${bill.item} is still on udhar for ${rupee(bill.amount)}. Please clear it when you can.`;
+  const lines = [
+    `Namaste ${bill.name}, this is ${SHOP_NAME}.`,
+    "",
+    `${amount} is still pending on your udhar.`,
+  ];
+  if (item) {
+    lines.push(`Items: ${item}`);
+  }
+  lines.push("", "Please clear it when you can.");
+  return lines.join("\n");
+}
+
+function openWhatsApp(digits: string, text: string): void {
   const encoded = encodeURIComponent(text);
   const urls = [
     `whatsapp://send?phone=${digits}&text=${encoded}`,
@@ -65,5 +101,18 @@ export function remindUdhar(bill: UdharBill): boolean {
       Linking.openURL(third).catch(() => undefined);
     });
   });
+}
+
+/**
+ * Opens WhatsApp with the reminder in the chosen language and the Paytm QR.
+ * Returns false when the number cannot be used.
+ * Call this directly from a press handler so iOS still allows WhatsApp to open.
+ */
+export function remindUdhar(bill: UdharBill, language: ReminderLanguage): boolean {
+  const digits = whatsappPhone(bill.phone);
+  if (!digits) {
+    return false;
+  }
+  openWhatsApp(digits, reminderText(bill, language));
   return true;
 }

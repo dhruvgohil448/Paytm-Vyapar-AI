@@ -33,7 +33,7 @@ export function VendorProfileScreen({ navigation, route }: Props) {
         <View style={styles.identity}>
           <View style={styles.photo}>
             {vendor.image ? (
-              <Image source={vendor.image} style={styles.photoImage} resizeMode="cover" />
+              <Image source={vendor.image} style={styles.photoImage} resizeMode="cover" fadeDuration={0} />
             ) : (
               <Text style={styles.initials}>
                 {vendor.name
