@@ -13,7 +13,9 @@ import { BackButton, PageTitle, PrimaryButton, ScreenScroll } from "../ui";
 type Props = NativeStackScreenProps<MerchantStackParamList, "VendorDues">;
 
 export function openVendorDues(orders: RestockOrder[]): RestockOrder[] {
-  return orders.filter((order) => order.paidWith === "Pay on delivery" && !order.vendorSettled);
+  return orders.filter(
+    (order) => (order.paidWith === "Pay on delivery" || order.paidWith === "Card") && !order.vendorSettled,
+  );
 }
 
 export function vendorDueTotal(orders: RestockOrder[]): string {
@@ -60,7 +62,7 @@ export function VendorDuesSheet({ visible, onClose }: { visible: boolean; onClos
               <View style={sheet.headerCopy}>
                 <Text style={sheet.title} numberOfLines={2}>Pending Payments to Vendors</Text>
                 <Text style={sheet.subtitle} numberOfLines={2}>
-                  Pay on Delivery Total: {rupee(vendorDueTotal(demo.restocks))}
+                  Open bills: {rupee(vendorDueTotal(demo.restocks))}
                 </Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close vendor dues" onPress={onClose} style={sheet.close}>
@@ -69,7 +71,7 @@ export function VendorDuesSheet({ visible, onClose }: { visible: boolean; onClos
             </View>
             <ScrollView style={{ maxHeight: listMaxHeight }} contentContainerStyle={sheet.listContent} showsVerticalScrollIndicator={false}>
               {dues.length === 0 ? (
-                <Text style={sheet.empty}>No pay-on-delivery order is waiting. A restock paid on delivery will show up here.</Text>
+                <Text style={sheet.empty}>No vendor bill is waiting. Pay on delivery or card payment will show up here.</Text>
               ) : (
                 dues.map((order, index) => {
                   const unit = shelfFor(order.sku)?.unit ?? "units";
@@ -85,7 +87,7 @@ export function VendorDuesSheet({ visible, onClose }: { visible: boolean; onClos
                         </Text>
                       </View>
                       <View style={sheet.pill}>
-                        <Text style={sheet.pillText}>Pay on Delivery</Text>
+                        <Text style={sheet.pillText}>{order.paidWith === "Card" ? "Card payment" : "Pay on delivery"}</Text>
                       </View>
                       <View style={sheet.bottom}>
                         <View style={sheet.copy}>

@@ -15,12 +15,21 @@ export function VendorQuotes({
   categoryName,
   unitCost,
   defaultUnits,
+  onOrderPlaced,
 }: {
   sku: string;
   categoryId?: string;
   categoryName?: string;
   unitCost: string;
   defaultUnits: number;
+  onOrderPlaced?: (order: {
+    payment: string;
+    vendorName: string;
+    itemLabel: string;
+    units: number;
+    unitLabel: string;
+    totalLabel: string;
+  }) => void;
 }) {
   const demo = useDemo();
   const quotes = quotesFor(unitCost);
@@ -38,18 +47,19 @@ export function VendorQuotes({
   const [paidWith, setPaidWith] = useState<string | null>(null);
 
   const total = selected ? selected.unitPaise * units : 0;
+  const vendorName = selected?.name ?? "";
 
   useEffect(() => {
-    if (!selected) {
+    if (!vendorName) {
       return;
     }
     demo.setRestockIntent({
       sku,
       units,
       totalPaise: total,
-      vendorName: selected.name,
+      vendorName,
     });
-  }, [demo, selected, sku, total, units]);
+  }, [demo.setRestockIntent, sku, total, units, vendorName]);
 
   if (!selected) {
     return null;
@@ -63,7 +73,7 @@ export function VendorQuotes({
     setUnits(Math.min(9999, Math.max(1, Math.round(next))));
   }
 
-  function orderDraft(payment: "Paytm" | "Pay on delivery") {
+  function orderDraft(payment: "Paytm" | "Pay on delivery" | "Card") {
     return {
       sku,
       ...(categoryId ? { categoryId } : {}),
@@ -78,14 +88,23 @@ export function VendorQuotes({
   }
 
   async function confirmOnDelivery() {
+    const draft = orderDraft("Pay on delivery");
     try {
-      await demo.placeRestock(orderDraft("Pay on delivery"));
+      await demo.placeRestock(draft);
       setFunded(null);
       setPaidWith("Pay on delivery");
       setNote(null);
       setStage("done");
+      onOrderPlaced?.({
+        payment: "Pay on delivery",
+        vendorName: draft.vendorName,
+        itemLabel,
+        units: draft.units,
+        unitLabel,
+        totalLabel: rupee(moneyFromPaise(draft.totalPaise)),
+      });
     } catch {
-      setNote(null);
+      setNote("Pay on delivery was not saved. Try again.");
     }
   }
 
@@ -97,7 +116,28 @@ export function VendorQuotes({
       setNote(null);
       setStage("done");
     } catch {
+      setNote("Paytm could not fund this order. Try again.");
+    }
+  }
+
+  async function confirmWithCard() {
+    const draft = { ...orderDraft("Card"), vendorSettled: false as const };
+    try {
+      await demo.placeRestock(draft);
+      setFunded(null);
+      setPaidWith("Card");
       setNote(null);
+      setStage("done");
+      onOrderPlaced?.({
+        payment: "Card payment",
+        vendorName: draft.vendorName,
+        itemLabel,
+        units: draft.units,
+        unitLabel,
+        totalLabel: rupee(moneyFromPaise(draft.totalPaise)),
+      });
+    } catch {
+      setNote("Card payment was not saved. Try again.");
     }
   }
 
@@ -106,7 +146,12 @@ export function VendorQuotes({
       <Text style={styles.heading}>10 vendors selling {itemLabel}</Text>
       <Text style={styles.detail}>Set the quantity, pick a seller, then restock. The lowest price is marked Best.</Text>
       {stage !== "done" ? (
-        <QuantityField units={units} unitLabel={unitLabel} unitPrice={rupee(moneyFromPaise(selected.unitPaise))} onChange={changeUnits} />
+        <QuantityField
+          units={units}
+          unitLabel={unitLabel}
+          unitPrice={rupee(moneyFromPaise(selected.unitPaise))}
+          onChange={changeUnits}
+        />
       ) : null}
       {quotes.map((quote) => {
         const on = quote.id === selected.id;
@@ -155,7 +200,7 @@ export function VendorQuotes({
           ) : (
             <Text style={styles.meta}>Finance this restock first if you want Paytm to fund the purchase.</Text>
           )}
-          <SecondaryButton label="Card payment" onPress={() => setNote("Pay with Paytm to confirm this order.")} />
+          <SecondaryButton label="Card payment" onPress={() => void confirmWithCard()} disabled={demo.busy} />
           {note ? <Text style={styles.note}>{note}</Text> : null}
         </View>
       ) : null}
@@ -186,28 +231,58 @@ function QuantityField({
   unitPrice: string;
   onChange: (next: number) => void;
 }) {
+  const [draft, setDraft] = useState(String(units));
+  const [saved, setSaved] = useState(true);
+  const [qtyError, setQtyError] = useState<string | null>(null);
+
+  function commit(next: number) {
+    if (!Number.isFinite(next) || next < 1) {
+      setQtyError("Enter a quantity of at least 1.");
+      setSaved(false);
+      return;
+    }
+    const amount = Math.min(9999, Math.round(next));
+    setDraft(String(amount));
+    setQtyError(null);
+    setSaved(true);
+    onChange(amount);
+  }
+
   return (
     <View style={styles.qtyBlock}>
       <Text style={styles.kicker}>Quantity</Text>
       <View style={styles.qtyRow}>
-        <Pressable style={styles.step} onPress={() => onChange(units - 1)} accessibilityLabel="Decrease quantity">
+        <Pressable
+          style={styles.step}
+          onPress={() => commit(Number(draft || units) - 1)}
+          accessibilityLabel="Decrease quantity"
+        >
           <Text style={styles.stepLabel}>−</Text>
         </Pressable>
         <TextInput
-          value={String(units)}
+          value={draft}
           onChangeText={(text) => {
-            const digits = text.replace(/\D/g, "");
-            onChange(digits ? Number(digits) : 1);
+            setDraft(text.replace(/\D/g, "").slice(0, 4));
+            setSaved(false);
+            setQtyError(null);
           }}
           keyboardType="number-pad"
           style={styles.qtyInput}
           selectTextOnFocus
           maxLength={4}
         />
-        <Pressable style={styles.step} onPress={() => onChange(units + 1)} accessibilityLabel="Increase quantity">
+        <Pressable
+          style={styles.step}
+          onPress={() => commit(Number(draft || units) + 1)}
+          accessibilityLabel="Increase quantity"
+        >
           <Text style={styles.stepLabel}>+</Text>
         </Pressable>
       </View>
+      <Pressable accessibilityRole="button" onPress={() => commit(Number(draft))} style={styles.saveQty}>
+        <Text style={styles.saveQtyText}>{saved ? `Saved · ${units} ${unitLabel}` : "Save quantity"}</Text>
+      </Pressable>
+      {qtyError ? <Text style={styles.note}>{qtyError}</Text> : null}
       <Text style={styles.meta}>
         {unitPrice} per {unitLabel}
       </Text>
@@ -311,6 +386,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: "800",
     textAlign: "center",
+  },
+  saveQty: {
+    minHeight: 44,
+    borderRadius: 14,
+    backgroundColor: colors.navy,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveQtyText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800",
   },
   checkout: {
     backgroundColor: colors.card,

@@ -45,7 +45,7 @@ export type RestockOrder = {
   totalPaise: number;
   deliveryDate: string;
   placedAt?: string;
-  paidWith?: "Paytm" | "Pay on delivery" | "Already paid";
+  paidWith?: "Paytm" | "Pay on delivery" | "Card" | "Already paid";
   /** Set when a pay-on-delivery order has been paid to the vendor. */
   vendorSettled?: boolean;
 };

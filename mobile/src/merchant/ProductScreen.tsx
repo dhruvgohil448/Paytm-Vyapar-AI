@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { forecastSku } from "../api";
@@ -25,6 +25,15 @@ export function ProductScreen({ navigation, route }: Props) {
   const [count, setCount] = useState("");
   const [countError, setCountError] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState<string | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<{
+    payment: string;
+    vendorName: string;
+    itemLabel: string;
+    units: number;
+    unitLabel: string;
+    totalLabel: string;
+  } | null>(null);
+  const leavingHome = useRef(false);
   const seededCount = useRef(false);
   const savedRef = useRef(false);
   const shelf = shelfFor(sku);
@@ -75,9 +84,21 @@ export function ProductScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     const next = demo.inventory.find((row) => row.sku_name === sku);
-    if (next) {
-      setItem(next);
+    if (!next) {
+      return;
     }
+    setItem((current) => {
+      if (
+        current &&
+        current.inventory_id === next.inventory_id &&
+        current.estimated_units_remaining === next.estimated_units_remaining &&
+        current.alert === next.alert &&
+        current.restock_cost_per_unit === next.restock_cost_per_unit
+      ) {
+        return current;
+      }
+      return next;
+    });
   }, [demo.inventory, sku]);
 
   useEffect(() => {
@@ -101,12 +122,31 @@ export function ProductScreen({ navigation, route }: Props) {
       await demo.correctStock(sku, parsed.toFixed(2));
       savedRef.current = true;
       setSavedCount(parsed.toFixed(2));
+      navigation.navigate("MerchantTabs", { screen: "Stock" });
     } catch {
       setSavedCount(null);
     }
   }
 
+  function goHome() {
+    if (leavingHome.current) {
+      return;
+    }
+    leavingHome.current = true;
+    setPlacedOrder(null);
+    navigation.navigate("MerchantTabs", { screen: "Home" });
+  }
+
+  useEffect(() => {
+    if (!placedOrder) {
+      return undefined;
+    }
+    const timer = setTimeout(goHome, 2200);
+    return () => clearTimeout(timer);
+  }, [placedOrder]);
+
   return (
+    <>
     <ScreenScroll>
       <BackButton onPress={() => navigation.goBack()} />
       <View style={styles.heading}>
@@ -185,7 +225,7 @@ export function ProductScreen({ navigation, route }: Props) {
           />
           {countError ? <Text style={styles.countError}>{countError}</Text> : null}
           {savedCount ? <Text style={styles.saved}>Saved. The shelf now shows {savedCount} {unit}.</Text> : null}
-          <PrimaryButton label="Save count" disabled={demo.busy} onPress={() => void saveCount()} />
+          <PrimaryButton label={savedCount ? "Count saved" : "Save count"} onPress={() => void saveCount()} />
         </Card>
       ) : null}
       {item ? (
@@ -196,6 +236,7 @@ export function ProductScreen({ navigation, route }: Props) {
           categoryName={category?.name ?? categoryName}
           unitCost={effectiveUnitCost ?? item.restock_cost_per_unit}
           defaultUnits={Math.max(1, Math.round(Number(item.reorder.units)))}
+          onOrderPlaced={setPlacedOrder}
         />
       ) : null}
       {paidWithPaytm ? null : (
@@ -208,6 +249,29 @@ export function ProductScreen({ navigation, route }: Props) {
         />
       )}
     </ScreenScroll>
+    <Modal visible={placedOrder !== null} transparent animationType="fade" onRequestClose={goHome}>
+      <View style={styles.popupBackdrop}>
+        <View style={styles.popup}>
+          <View style={styles.popupMark}>
+            <Ionicons name="checkmark-circle" size={36} color="#10B981" />
+          </View>
+          <Text style={styles.popupTitle}>Order placed</Text>
+          {placedOrder ? (
+            <>
+              <Text style={styles.popupAmount}>{placedOrder.totalLabel}</Text>
+              <Text style={styles.popupBody}>
+                {placedOrder.units} {placedOrder.unitLabel} of {placedOrder.itemLabel} from {placedOrder.vendorName}.
+              </Text>
+              <Text style={styles.popupPay}>{placedOrder.payment}</Text>
+            </>
+          ) : null}
+          <Pressable accessibilityRole="button" onPress={goHome} style={styles.popupBtn}>
+            <Text style={styles.popupBtnText}>Go to Home</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -330,5 +394,69 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
     fontWeight: "600",
+  },
+  popupBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  popup: {
+    width: "100%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 22,
+    alignItems: "center",
+    gap: 8,
+  },
+  popupMark: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#ECFDF5",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  popupTitle: {
+    color: "#002E6E",
+    fontSize: 22,
+    fontWeight: "800",
+  },
+  popupAmount: {
+    color: "#0F172A",
+    fontSize: 28,
+    fontWeight: "800",
+  },
+  popupBody: {
+    color: "#475569",
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  popupPay: {
+    color: "#002E6E",
+    backgroundColor: "#E0F7FE",
+    overflow: "hidden",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  popupBtn: {
+    alignSelf: "stretch",
+    marginTop: 8,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: "#002E6E",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  popupBtnText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "800",
   },
 });

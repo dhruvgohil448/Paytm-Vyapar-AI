@@ -124,6 +124,10 @@ function OrderCard({ order, onPress }: { order: RestockOrder; onPress: () => voi
       ? order.vendorSettled
         ? "Paid on delivery"
         : "Pay on delivery"
+      : order.paidWith === "Card"
+        ? order.vendorSettled
+          ? "Card payment settled"
+          : "Card payment"
       : "Vendor order confirmed";
 
   return (

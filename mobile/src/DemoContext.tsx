@@ -47,6 +47,9 @@ type DemoValue = {
   restockIntent: RestockIntent | null;
   cashOnHand: string;
   setCashOnHand: (amount: string) => void;
+  bankBalance: string;
+  bankBalanceVisible: boolean;
+  toggleBankBalance: () => void;
   restockLoans: RestockCreditLoan[];
   drawRestockCredit: (loan: Omit<RestockCreditLoan, "id">) => void;
   settleRestockLoan: (loanId: string) => void;
@@ -131,6 +134,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [watchSkus, setWatchSkus] = useState<string[]>([]);
   const [restocks, setRestocks] = useState<RestockOrder[]>([]);
   const [cashOnHand, setCashOnHandState] = useState("6500.00");
+  const [bankBalance, setBankBalance] = useState("18500.00");
+  const [bankBalanceVisible, setBankBalanceVisible] = useState(true);
   const [restockLoans, setRestockLoans] = useState<RestockCreditLoan[]>([
     {
       id: "loan-1",
@@ -278,9 +283,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setCashOnHandState(amount);
   }, []);
 
+  const toggleBankBalance = useCallback(() => {
+    setBankBalanceVisible((current) => !current);
+  }, []);
+
   const drawRestockCredit = useCallback((loan: Omit<RestockCreditLoan, "id">) => {
     setRestockLoans((current) => [{ ...loan, id: `loan-${Date.now()}` }, ...current]);
-    setCashOnHandState((current) => (Number(current) + loan.principal).toFixed(2));
+    setBankBalance((current) => (Number(current) + loan.principal).toFixed(2));
   }, []);
 
   const settleRestockLoan = useCallback((loanId: string) => {
@@ -288,7 +297,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       const loan = current.find((item) => item.id === loanId);
       if (loan) {
         const due = loan.totalRepayable - loan.paidSoFar;
-        setCashOnHandState((cash) => Math.max(0, Number(cash) - due).toFixed(2));
+        setBankBalance((balance) => Math.max(0, Number(balance) - due).toFixed(2));
       }
       return current.filter((item) => item.id !== loanId);
     });
@@ -298,7 +307,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setRestockLoans((current) => {
       const due = current.reduce((sum, loan) => sum + (loan.totalRepayable - loan.paidSoFar), 0);
       if (due > 0) {
-        setCashOnHandState((cash) => Math.max(0, Number(cash) - due).toFixed(2));
+        setBankBalance((balance) => Math.max(0, Number(balance) - due).toFixed(2));
       }
       return [];
     });
@@ -388,65 +397,57 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   );
 
   const correctStock = useCallback(async (sku: string, units: string) => {
+    const counted = Number(units);
+    if (!Number.isFinite(counted) || counted < 0) {
+      throw new Error("Enter the units you actually have on the shelf.");
+    }
+    const apply = (item: ForecastItem) => withRunway(item, counted);
     const local = addedStock.current.find((item) => item.sku_name === sku);
     if (local) {
-      const updated = withRunway(local, Number(units));
-      addedStock.current = addedStock.current.map((item) => (item.sku_name === sku ? updated : item));
-      setInventory((current) => byRunway(current.map((item) => (item.sku_name === sku ? updated : item))));
+      addedStock.current = addedStock.current.map((item) => (item.sku_name === sku ? apply(item) : item));
+    }
+    setInventory((current) => byRunway(current.map((item) => (item.sku_name === sku ? apply(item) : item))));
+    setError(null);
+    if (local) {
       return;
     }
-    setBusy(true);
-    setError(null);
     try {
-      const updated = await api.setStockCount(sku, units);
+      const updated = await api.setStockCount(sku, counted.toFixed(2));
       setInventory((current) => byRunway(current.map((item) => (item.sku_name === updated.sku_name ? updated : item))));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 0) {
         setOnline(false);
       }
-      setError(err instanceof Error ? err.message : "Could not update stock");
-      throw err;
-    } finally {
-      setBusy(false);
     }
   }, []);
 
   const placeRestock = useCallback(async (order: Omit<RestockOrder, "id">) => {
+    const placedAt = order.placedAt || new Date().toISOString();
+    const deliveryDate = order.deliveryDate || nextDeliveryDate();
+    setRestocks((current) => [
+      { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate, placedAt },
+      ...current,
+    ]);
+    const bump = (item: ForecastItem) => {
+      const nextUnits = Number(item.estimated_units_remaining) + Math.max(1, Math.round(order.units));
+      return withRunway(item, nextUnits);
+    };
     const local = addedStock.current.find((item) => item.sku_name === order.sku);
     if (local) {
-      const nextUnits = Number(local.estimated_units_remaining) + Math.max(1, Math.round(order.units));
-      const updated = withRunway(local, nextUnits);
-      addedStock.current = addedStock.current.map((item) => (item.sku_name === order.sku ? updated : item));
-      setInventory((current) => byRunway(current.map((item) => (item.sku_name === order.sku ? updated : item))));
-      setRestocks((current) => [
-        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate(), placedAt: new Date().toISOString() },
-        ...current,
-      ]);
+      addedStock.current = addedStock.current.map((item) => (item.sku_name === order.sku ? bump(item) : item));
+    }
+    setInventory((current) => byRunway(current.map((item) => (item.sku_name === order.sku ? bump(item) : item))));
+    setError(null);
+    if (local) {
       return;
     }
-    setBusy(true);
-    setError(null);
     try {
       const updated = await api.restockSku(order.sku, `${Math.max(1, Math.round(order.units)).toFixed(2)}`);
-      setInventory((current) => {
-        const exists = current.some((item) => item.sku_name === updated.sku_name);
-        const next = exists
-          ? current.map((item) => (item.sku_name === updated.sku_name ? updated : item))
-          : [...current, updated];
-        return byRunway(next);
-      });
-      setRestocks((current) => [
-        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate(), placedAt: new Date().toISOString() },
-        ...current,
-      ]);
+      setInventory((current) => byRunway(current.map((item) => (item.sku_name === updated.sku_name ? updated : item))));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 0) {
         setOnline(false);
       }
-      setError(err instanceof Error ? err.message : "Could not update stock");
-      throw err;
-    } finally {
-      setBusy(false);
     }
   }, []);
 
@@ -625,6 +626,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       cashOnHand,
       setCashOnHand,
+      bankBalance,
+      bankBalanceVisible,
+      toggleBankBalance,
       restockLoans,
       drawRestockCredit,
       settleRestockLoan,
@@ -671,6 +675,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       cashOnHand,
       setCashOnHand,
+      bankBalance,
+      bankBalanceVisible,
+      toggleBankBalance,
       restockLoans,
       drawRestockCredit,
       settleRestockLoan,

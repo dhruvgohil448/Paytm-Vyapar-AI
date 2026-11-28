@@ -1,5 +1,6 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -126,6 +127,21 @@ export function ProfileScreen({ navigation }: Props) {
 
       <View style={styles.body}>
         <ErrorNote message={failed} />
+        <View style={[styles.bankCard, cardShadow]}>
+          <View style={styles.bankHead}>
+            <Text style={styles.bankLabel}>Account balance in bank</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={demo.bankBalanceVisible ? "Hide bank balance" : "Show bank balance"}
+              onPress={demo.toggleBankBalance}
+              style={styles.eyeBtn}
+            >
+              <Ionicons name={demo.bankBalanceVisible ? "eye-outline" : "eye-off-outline"} size={22} color={colors.navy} />
+            </Pressable>
+          </View>
+          <Text style={styles.bankAmount}>{demo.bankBalanceVisible ? rupee(demo.bankBalance) : "₹ •••••"}</Text>
+          <Text style={styles.bankHint}>Paytm merchant account</Text>
+        </View>
         {shop ? (
           <View style={[styles.till, cardShadow]}>
             <View style={styles.tillCell}>
@@ -286,6 +302,47 @@ const styles = StyleSheet.create({
   body: {
     padding: 16,
     gap: 16,
+  },
+  bankCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: colors.navy,
+    padding: 16,
+    gap: 6,
+  },
+  bankHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  bankLabel: {
+    flex: 1,
+    color: colors.muted,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  bankAmount: {
+    color: colors.navy,
+    fontSize: 36,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+  },
+  bankHint: {
+    color: colors.paytmDark,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  eyeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: "#E0F7FE",
+    borderWidth: 1,
+    borderColor: colors.paytm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   till: {
     flexDirection: "row",

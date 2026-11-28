@@ -31,7 +31,7 @@ export function RemindLanguageSheet({
       return;
     }
     setLanguage("en");
-  }, [bill]);
+  }, [bill?.id]);
 
   function send() {
     if (!bill || !usable) {

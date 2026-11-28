@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
@@ -28,7 +28,7 @@ import { colors, rupee, SHOP_NAME } from "../theme";
 import { phoneLabel, udharTotal, type UdharBill } from "../udhar";
 import { WHOLESALERS } from "../vendors";
 import { ErrorNote } from "../ui";
-import { PaytmTodaySheet, paytmTotalToday } from "./PaytmTodayScreen";
+import { PaytmTodaySheet, paytmReceiptsToday, paytmTotalToday } from "./PaytmTodayScreen";
 import { RemindLanguageSheet } from "./RemindLanguageSheet";
 import { vendorDueTotal, VendorDuesSheet } from "./VendorDuesScreen";
 
@@ -62,6 +62,7 @@ export function HomeScreen({ navigation }: Props) {
   const focused = useIsFocused();
   const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   const dueToday = demo.inventory.filter((item) => item.alert === "RED");
+  const paytmReceipts = paytmReceiptsToday([...(demo.ledger?.entries ?? []), ...demo.paytmTestReceipts]);
   const paytmToday = paytmTotalToday(demo.ledger?.entries, demo.paytmTestReceipts);
   const vendorDue = vendorDueTotal(demo.restocks);
   const udhar = udharTotal(demo.udharBills);
@@ -135,16 +136,21 @@ export function HomeScreen({ navigation }: Props) {
     <View style={styles.screen}>
       {focused ? <StatusBar style="light" /> : null}
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-        <View style={[styles.header, { marginTop: -insets.top, paddingTop: insets.top + 10 }]}>
+        <View style={[styles.header, { marginTop: -insets.top, paddingTop: insets.top + 12 }]}>
           <View style={styles.headerRow}>
+            <View style={styles.brand}>
+              <Text style={styles.brandPay}>
+                Pay<Text style={styles.brandTm}>tm</Text>
+              </Text>
+              <Text style={styles.brandSub}>BUSINESS</Text>
+            </View>
             <View style={styles.headerCopy}>
-              <Text style={styles.store}>{SHOP_NAME}</Text>
-              <View style={styles.headerMeta}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>Paytm for Business</Text>
-                </View>
-                <Text style={styles.date}>{today}</Text>
-              </View>
+              <Text style={styles.store} numberOfLines={1}>
+                {SHOP_NAME}
+              </Text>
+              <Text style={styles.date}>
+                {today} · <Text style={styles.liveWord}>Live</Text>
+              </Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -152,59 +158,93 @@ export function HomeScreen({ navigation }: Props) {
               onPress={demo.recordTestPaytm}
               style={styles.qrPill}
             >
-              <View style={styles.qrDot} />
+              <View style={styles.qrDotWrap}>
+                <View style={styles.qrDot} />
+              </View>
               <Text style={styles.qrText}>Test QR +₹</Text>
             </Pressable>
           </View>
         </View>
 
+        <View style={styles.bankBar}>
+          <View style={styles.bankCopy}>
+            <Text style={styles.bankLabel}>Account balance in bank</Text>
+            <Text style={styles.bankAmount}>{demo.bankBalanceVisible ? rupee(demo.bankBalance) : "₹ •••••"}</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={demo.bankBalanceVisible ? "Hide bank balance" : "Show bank balance"}
+            onPress={demo.toggleBankBalance}
+            style={styles.eyeBtn}
+          >
+            <Ionicons name={demo.bankBalanceVisible ? "eye-outline" : "eye-off-outline"} size={22} color={NAVY} />
+          </Pressable>
+        </View>
+
         <View style={styles.grid}>
-          <Pressable style={[styles.card, styles.cardCash]} onPress={openCashEditor}>
+          <Pressable style={styles.card} onPress={openCashEditor}>
             <View style={styles.cardTop}>
-              <View style={[styles.iconBadge, { backgroundColor: "#ECFDF5" }]}>
-                <Ionicons name="wallet" size={16} color="#10B981" />
+              <View style={[styles.iconBadge, styles.iconCash]}>
+                <Ionicons name="wallet-outline" size={18} color="#10B981" />
               </View>
-              <View style={styles.editPill}>
-                <Text style={styles.editPillText}>Update</Text>
+              <View style={styles.updatePill}>
+                <Ionicons name="pencil" size={11} color={NAVY} />
+                <Text style={styles.updateText}>Update</Text>
               </View>
             </View>
-            <Text style={styles.cardLabel}>Cash in Shop</Text>
-            <Text style={styles.cardValue}>{rupee(demo.cashOnHand)}</Text>
+            <View style={styles.cardBody}>
+              <Text style={styles.cardLabel}>Cash in Shop</Text>
+              <Text style={styles.cardValue}>{rupee(demo.cashOnHand)}</Text>
+              <Text style={styles.cardHint}>Galla drawer count</Text>
+            </View>
           </Pressable>
 
-          <Pressable style={[styles.card, styles.cardPaytm]} onPress={() => setPaytmSheetOpen(true)}>
+          <Pressable style={styles.card} onPress={() => setPaytmSheetOpen(true)}>
             <View style={styles.cardTop}>
-              <View style={[styles.iconBadge, { backgroundColor: "#E0F7FE" }]}>
-                <Ionicons name="qr-code" size={16} color={CYAN} />
+              <View style={[styles.iconBadge, styles.iconPaytm]}>
+                <Ionicons name="qr-code-outline" size={18} color={CYAN} />
               </View>
-              <Text style={styles.micro}>UPI / QR</Text>
+              <View style={styles.countPill}>
+                <Text style={styles.countPillText}>{paytmReceipts.length} QR</Text>
+              </View>
             </View>
-            <Text style={styles.cardLabel}>Paytm Today</Text>
-            <Text style={styles.cardValue}>{rupee(paytmToday)}</Text>
+            <View style={styles.cardBody}>
+              <Text style={styles.cardLabel}>Paytm Today</Text>
+              <Text style={styles.cardValue}>{rupee(paytmToday)}</Text>
+              <Text style={styles.cardHintCyan}>Soundbox UPI active</Text>
+            </View>
           </Pressable>
 
-          <Pressable style={[styles.card, styles.cardVendor]} onPress={() => setVendorSheet(true)}>
+          <Pressable style={styles.card} onPress={() => setVendorSheet(true)}>
             <View style={styles.cardTop}>
-              <View style={[styles.iconBadge, { backgroundColor: "#FFFBEB" }]}>
-                <Ionicons name="receipt" size={16} color="#F59E0B" />
+              <View style={[styles.iconBadge, styles.iconVendor]}>
+                <MaterialCommunityIcons name="truck-outline" size={18} color="#F59E0B" />
               </View>
-              <Text style={styles.micro}>Pay on delivery</Text>
+              <View style={styles.podPill}>
+                <Text style={styles.podText}>POD only</Text>
+              </View>
             </View>
-            <Text style={styles.cardLabel}>Due to Vendors</Text>
-            <Text style={[styles.cardValue, Number(vendorDue) > 0 && styles.cardValueAmber]}>{rupee(vendorDue)}</Text>
+            <View style={styles.cardBody}>
+              <Text style={styles.cardLabel}>Due to Vendors</Text>
+              <Text style={styles.cardValue}>{rupee(vendorDue)}</Text>
+              <Text style={styles.cardHintAmber}>Vendor bills →</Text>
+            </View>
           </Pressable>
 
-          <Pressable style={[styles.card, styles.cardUdhar]} onPress={() => navigation.navigate("Udhar")}>
+          <Pressable style={styles.card} onPress={() => navigation.navigate("Udhar")}>
             <View style={styles.cardTop}>
-              <View style={[styles.iconBadge, { backgroundColor: "#FEF2F2" }]}>
-                <Ionicons name="people" size={16} color="#EF4444" />
+              <View style={[styles.iconBadge, styles.iconUdhar]}>
+                <Ionicons name="book-outline" size={18} color="#EF4444" />
               </View>
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{demo.udharBills.length}</Text>
+              <View style={styles.usersPill}>
+                <Text style={styles.usersText}>{demo.udharBills.length} Users</Text>
               </View>
             </View>
-            <Text style={styles.cardLabel}>Udhar of User</Text>
-            <Text style={[styles.cardValue, styles.cardValueRed]}>{rupee(udhar)}</Text>
+            <View style={styles.cardBody}>
+              <Text style={styles.cardLabel}>Udhar of User</Text>
+              <Text style={[styles.cardValue, styles.cardValueRed]}>{rupee(udhar)}</Text>
+              <Text style={styles.cardHint}>Send WhatsApp alert →</Text>
+            </View>
           </Pressable>
         </View>
 
@@ -542,60 +582,81 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: NAVY,
     paddingHorizontal: 16,
-    paddingBottom: 28,
+    paddingBottom: 18,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
   headerRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
+    alignItems: "center",
+    gap: 10,
+  },
+  brand: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandPay: {
+    color: NAVY,
+    fontSize: 13,
+    fontWeight: "900",
+    letterSpacing: -0.4,
+  },
+  brandTm: {
+    color: CYAN,
+  },
+  brandSub: {
+    color: "#64748B",
+    fontSize: 7,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    marginTop: 1,
   },
   headerCopy: {
     flex: 1,
-    gap: 8,
+    minWidth: 0,
+    gap: 2,
   },
   store: {
     color: "#FFFFFF",
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  headerMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  badge: {
-    backgroundColor: "rgba(0,186,242,0.18)",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  badgeText: {
-    color: CYAN,
-    fontSize: 11,
-    fontWeight: "800",
+    letterSpacing: -0.2,
   },
   date: {
-    color: "#C5D4E8",
-    fontSize: 12,
+    color: "#BAE6FD",
+    fontSize: 13,
     fontWeight: "600",
+  },
+  liveWord: {
+    color: CYAN,
+    fontWeight: "800",
   },
   qrPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: 999,
+    backgroundColor: "rgba(0, 186, 242, 0.16)",
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
+    borderColor: "rgba(0, 186, 242, 0.55)",
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
+  },
+  qrDotWrap: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "rgba(0, 47, 110, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   qrDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: CYAN,
   },
@@ -666,96 +727,159 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: 12,
-    paddingHorizontal: 16,
-    marginTop: -18,
+    paddingHorizontal: 14,
+    marginTop: 14,
   },
-  card: {
-    width: "48%",
+  bankBar: {
+    marginHorizontal: 14,
+    marginTop: 14,
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: LINE,
-    padding: 14,
-    gap: 8,
-    ...cardShadow,
-  },
-  cardCash: {
-    borderColor: "#10B981",
-  },
-  cardPaytm: {
-    borderColor: "#00BAF2",
-  },
-  cardVendor: {
-    borderColor: "#F59E0B",
-  },
-  cardUdhar: {
-    borderColor: "#EF4444",
-  },
-  cardTop: {
+    borderColor: "#002E6E",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    gap: 12,
+    ...cardShadow,
   },
-  iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+  bankCopy: { flex: 1, minWidth: 0, gap: 2 },
+  bankLabel: { color: "#64748B", fontSize: 13, fontWeight: "700" },
+  bankAmount: { color: "#002E6E", fontSize: 28, fontWeight: "800", letterSpacing: -0.4 },
+  eyeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: "#E0F7FE",
+    borderWidth: 1,
+    borderColor: "#00BAF2",
     alignItems: "center",
     justifyContent: "center",
   },
-  editPill: {
+  card: {
+    width: "48.2%",
+    minHeight: 156,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: "#64748B",
+    padding: 14,
+    justifyContent: "space-between",
+    ...cardShadow,
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  cardBody: {
+    gap: 2,
+    marginTop: 16,
+  },
+  iconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconCash: { backgroundColor: "#ECFDF5" },
+  iconPaytm: { backgroundColor: "#E0F7FE" },
+  iconVendor: { backgroundColor: "#FFFBEB" },
+  iconUdhar: { backgroundColor: "#FEF2F2" },
+  updatePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
     backgroundColor: "#E0F7FE",
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  editPillText: {
+  updateText: {
     color: NAVY,
     fontSize: 11,
     fontWeight: "800",
   },
-  micro: {
-    color: SLATE,
-    fontSize: 10,
-    fontWeight: "700",
+  countPill: {
+    backgroundColor: "#F1F5F9",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  countBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#FEF2F2",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 6,
+  countPillText: {
+    color: NAVY,
+    fontSize: 11,
+    fontWeight: "800",
   },
-  countBadgeText: {
-    color: "#DC2626",
+  podPill: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  podText: {
+    color: "#B45309",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  usersPill: {
+    backgroundColor: "#FEE2E2",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  usersText: {
+    color: "#E11D48",
     fontSize: 11,
     fontWeight: "800",
   },
   cardLabel: {
     color: SLATE,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
   },
   cardValue: {
     color: INK,
-    fontSize: 22,
-    fontWeight: "700",
+    fontSize: 26,
+    fontWeight: "800",
+    letterSpacing: -0.4,
     fontVariant: ["tabular-nums"],
-  },
-  cardValueAmber: {
-    color: "#D97706",
+    marginTop: 2,
   },
   cardValueRed: {
     color: "#DC2626",
+  },
+  cardHint: {
+    color: "#94A3B8",
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  cardHintCyan: {
+    color: CYAN,
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  cardHintAmber: {
+    color: "#F59E0B",
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 2,
   },
   body: {
     padding: 16,
     gap: 18,
   },
   section: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: LINE,
+    padding: 12,
     gap: 10,
   },
   sectionHead: {
