@@ -1,13 +1,15 @@
+export const SHOP_NAME = "Gohil Kirana Store";
+
 export const colors = {
-  navy: "#04263A",
-  navyDeep: "#031C2C",
+  navy: "#002E6E",
+  navyDeep: "#001E4A",
   paytm: "#00BAF2",
   paytmDark: "#0096C7",
-  ink: "#102A43",
-  muted: "#627D98",
-  bg: "#F4F7FB",
+  ink: "#0F172A",
+  muted: "#64748B",
+  bg: "#F5F7FA",
   card: "#FFFFFF",
-  line: "#E4E7EB",
+  line: "#E2E8F0",
   red: "#D7263D",
   redBg: "#FDE8EC",
   yellow: "#B45309",
@@ -21,10 +23,10 @@ export const colors = {
 };
 
 export const cardShadow = {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 8 },
+  shadowColor: "#0F172A",
+  shadowOffset: { width: 0, height: 4 },
   shadowOpacity: 0.06,
-  shadowRadius: 16,
+  shadowRadius: 8,
   elevation: 2,
 };
 

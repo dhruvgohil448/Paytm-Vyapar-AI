@@ -5,7 +5,8 @@ import { ApiError } from "./api";
 import { initialCategoriesMap, rememberShelf, type ProductCategory } from "./catalog";
 import { RAMESH_MERCHANT_ID } from "./config";
 import { playSoundboxClip } from "./sound";
-import type { Campaign, CreditOffer, ForecastItem, Ledger, SoundboxState } from "./types";
+import type { Campaign, CreditOffer, ForecastItem, Ledger, LedgerEntry, SoundboxState } from "./types";
+import { UDHAR, type UdharBill } from "./udhar";
 import { nextDeliveryDate, type RestockOrder } from "./vendors";
 
 export type RestockIntent = {
@@ -32,6 +33,14 @@ type DemoValue = {
   watchSkus: string[];
   restocks: RestockOrder[];
   restockIntent: RestockIntent | null;
+  cashOnHand: string;
+  setCashOnHand: (amount: string) => void;
+  settleVendorDue: (orderId: string) => void;
+  udharBills: UdharBill[];
+  settleUdhar: (billId: string) => void;
+  addUdhar: (input: { name: string; phone: string; item: string; amount: string }) => void;
+  paytmTestReceipts: LedgerEntry[];
+  recordTestPaytm: () => void;
   categoriesFor: (sku: string) => ProductCategory[];
   addCategory: (sku: string, input: { name: string; detail?: string; customCost?: string }) => ProductCategory;
   addStockItem: (input: {
@@ -42,6 +51,13 @@ type DemoValue = {
     restockCost: string;
     photoUri?: string;
   }) => void;
+  recordManualRestock: (input: {
+    name: string;
+    qty: number;
+    totalPaise: number;
+    vendorName: string;
+    payOnDelivery: boolean;
+  }) => Promise<void>;
   connect: () => Promise<void>;
   addWatchSku: (sku: string) => void;
   setRestockIntent: (intent: RestockIntent) => void;
@@ -98,6 +114,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [payLink, setPayLink] = useState<string | null>(null);
   const [watchSkus, setWatchSkus] = useState<string[]>([]);
   const [restocks, setRestocks] = useState<RestockOrder[]>([]);
+  const [cashOnHand, setCashOnHandState] = useState("6500.00");
+  const [udharBills, setUdharBills] = useState<UdharBill[]>(UDHAR);
+  const [paytmTestReceipts, setPaytmTestReceipts] = useState<LedgerEntry[]>([]);
+  const testPaytmTick = useRef(0);
   const [restockIntent, setRestockIntentState] = useState<RestockIntent | null>(null);
   const [categoriesBySku, setCategoriesBySku] = useState<Record<string, ProductCategory[]>>(() => initialCategoriesMap());
   const offerRef = useRef<CreditOffer | null>(null);
@@ -225,6 +245,58 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setCashOnHand = useCallback((amount: string) => {
+    setCashOnHandState(amount);
+  }, []);
+
+  const settleVendorDue = useCallback((orderId: string) => {
+    setRestocks((current) => current.map((order) => (order.id === orderId ? { ...order, vendorSettled: true } : order)));
+  }, []);
+
+  const settleUdhar = useCallback((billId: string) => {
+    setUdharBills((current) => current.filter((bill) => bill.id !== billId));
+  }, []);
+
+  const addUdhar = useCallback((input: { name: string; phone: string; item: string; amount: string }) => {
+    const amount = Number(input.amount);
+    const bill: UdharBill = {
+      id: `udhar-${Date.now()}`,
+      name: input.name.trim(),
+      phone: input.phone.replace(/\D/g, "").slice(-10),
+      item: input.item.trim() || "Udhar",
+      amount: amount.toFixed(2),
+      days: 0,
+    };
+    setUdharBills((current) => [bill, ...current]);
+  }, []);
+
+  const recordTestPaytm = useCallback(() => {
+    const samples = [
+      { payer: "Sneha Patil", channel: "Paytm UPI", amount: 340 },
+      { payer: "Rohan Mehta", channel: "Soundbox QR", amount: 120 },
+      { payer: "Farhan Shaikh", channel: "Paytm UPI", amount: 680 },
+      { payer: "Kavita Iyer", channel: "Soundbox QR", amount: 95 },
+      { payer: "Amit Verma", channel: "Paytm UPI", amount: 210 },
+    ] as const;
+    const sample = samples[testPaytmTick.current % samples.length];
+    testPaytmTick.current += 1;
+    const gross = sample.amount;
+    const deduction = Math.round(gross * 0.15);
+    const net = gross - deduction;
+    const stamp = Date.now();
+    const entry: LedgerEntry = {
+      entry_id: `qr-${stamp}-${testPaytmTick.current}`,
+      gross_amount: gross.toFixed(2),
+      loan_deduction: deduction.toFixed(2),
+      merchant_net: net.toFixed(2),
+      payment_reference: `QR-${stamp}`,
+      created_at: new Date().toISOString(),
+      payer_name: sample.payer,
+      channel: sample.channel,
+    };
+    setPaytmTestReceipts((current) => [entry, ...current]);
+  }, []);
+
   const addStockItem = useCallback(
     (input: { name: string; unit: string; units: string; price: string; restockCost: string; photoUri?: string }) => {
       const name = input.name.trim();
@@ -292,7 +364,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       addedStock.current = addedStock.current.map((item) => (item.sku_name === order.sku ? updated : item));
       setInventory((current) => byRunway(current.map((item) => (item.sku_name === order.sku ? updated : item))));
       setRestocks((current) => [
-        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate() },
+        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate(), placedAt: new Date().toISOString() },
         ...current,
       ]);
       return;
@@ -309,7 +381,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         return byRunway(next);
       });
       setRestocks((current) => [
-        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate() },
+        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate(), placedAt: new Date().toISOString() },
         ...current,
       ]);
     } catch (err: unknown) {
@@ -351,6 +423,63 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       return funded;
     },
     [offer, placeRestock],
+  );
+
+  const recordManualRestock = useCallback(
+    async (input: {
+      name: string;
+      qty: number;
+      totalPaise: number;
+      vendorName: string;
+      payOnDelivery: boolean;
+    }) => {
+      const trimmed = input.name.trim();
+      const units = Math.max(1, Math.round(input.qty));
+      const unitPaise = input.totalPaise > 0 ? Math.round(input.totalPaise / units) : 0;
+      const placedAt = new Date().toISOString();
+      const paidWith = input.payOnDelivery ? "Pay on delivery" : "Already paid";
+      const existing = inventory.find((item) => item.sku_name.toLowerCase() === trimmed.toLowerCase());
+
+      if (existing) {
+        await placeRestock({
+          sku: existing.sku_name,
+          vendorName: input.vendorName.trim(),
+          units,
+          unitPaise,
+          totalPaise: input.totalPaise,
+          deliveryDate: nextDeliveryDate(),
+          placedAt,
+          paidWith,
+          vendorSettled: !input.payOnDelivery,
+        });
+        return;
+      }
+
+      const unitPrice = (unitPaise / 100).toFixed(2);
+      addStockItem({
+        name: trimmed,
+        unit: "unit",
+        units: units.toFixed(2),
+        price: unitPrice,
+        restockCost: unitPrice,
+      });
+      setRestocks((current) => [
+        {
+          id: `${trimmed}-${Date.now()}-${current.length}`,
+          sku: trimmed,
+          vendorName: input.vendorName.trim(),
+          units,
+          unitPaise,
+          totalPaise: input.totalPaise,
+          deliveryDate: nextDeliveryDate(),
+          placedAt,
+          paidWith,
+          vendorSettled: !input.payOnDelivery,
+        },
+        ...current,
+      ]);
+    },
+    [addStockItem, inventory, placeRestock],
   );
 
   const requestOffer = useCallback(
@@ -439,9 +568,18 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       watchSkus,
       restocks,
       restockIntent,
+      cashOnHand,
+      setCashOnHand,
+      settleVendorDue,
+      udharBills,
+      settleUdhar,
+      addUdhar,
+      paytmTestReceipts,
+      recordTestPaytm,
       categoriesFor,
       addCategory,
       addStockItem,
+      recordManualRestock,
       connect,
       addWatchSku,
       setRestockIntent,
@@ -472,9 +610,18 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       watchSkus,
       restocks,
       restockIntent,
+      cashOnHand,
+      setCashOnHand,
+      settleVendorDue,
+      udharBills,
+      settleUdhar,
+      addUdhar,
+      paytmTestReceipts,
+      recordTestPaytm,
       categoriesFor,
       addCategory,
       addStockItem,
+      recordManualRestock,
       connect,
       addWatchSku,
       setRestockIntent,

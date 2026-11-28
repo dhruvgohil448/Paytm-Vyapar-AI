@@ -12,6 +12,7 @@ import { colors, rupee } from "../theme";
 import type { ForecastItem } from "../types";
 import { arrivalLabel, quotesFor, type RestockOrder } from "../vendors";
 import { AlertPill, PageTitle, RunwayBar, RunwayLabel, SearchField } from "../ui";
+import { AddRestockModal } from "./AddStockScreen";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MerchantTabParamList, "Stock">,
@@ -117,8 +118,12 @@ function OrderCard({ order, onPress }: { order: RestockOrder; onPress: () => voi
   const paymentNote =
     order.paidWith === "Paytm"
       ? "Paid with Paytm"
+      : order.paidWith === "Already paid"
+      ? "Already paid · Settled"
       : order.paidWith === "Pay on delivery"
-      ? "Pay on delivery"
+      ? order.vendorSettled
+        ? "Paid on delivery"
+        : "Pay on delivery"
       : "Vendor order confirmed";
 
   return (
@@ -153,6 +158,7 @@ export function StockScreen({ navigation }: Props) {
   const demo = useDemo();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StockFilter>("all");
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const needle = query.trim().toLowerCase();
 
@@ -204,7 +210,7 @@ export function StockScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add stock item"
-            onPress={() => navigation.navigate("AddStock")}
+            onPress={() => setAddModalOpen(true)}
             style={styles.addBtn}
           >
             <Ionicons name="add" size={18} color="#FFFFFF" />
@@ -270,6 +276,7 @@ export function StockScreen({ navigation }: Props) {
               />
             ))}
       </ScrollView>
+      <AddRestockModal visible={addModalOpen} onClose={() => setAddModalOpen(false)} />
     </View>
   );
 }
@@ -277,6 +284,7 @@ export function StockScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    backgroundColor: colors.bg,
   },
   sticky: {
     paddingHorizontal: 16,
@@ -324,7 +332,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "#C5D0DC",
+    borderColor: colors.line,
   },
   capsuleActive: {
     backgroundColor: colors.navy,
@@ -355,7 +363,7 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 8,
     borderWidth: 1.5,
-    borderColor: "#C5D0DC",
+    borderColor: colors.line,
   },
   top: {
     flexDirection: "row",

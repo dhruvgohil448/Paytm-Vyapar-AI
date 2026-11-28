@@ -125,7 +125,9 @@ const styles = StyleSheet.create({
   },
   chat: {
     backgroundColor: colors.chat,
-    borderRadius: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#D6E4D4",
     padding: 14,
     gap: 8,
   },

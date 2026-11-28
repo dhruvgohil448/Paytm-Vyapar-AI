@@ -16,6 +16,9 @@ export type MerchantStackParamList = {
   VendorProfile: { vendorId: string };
   VendorProducts: { vendorId: string };
   AddStock: undefined;
+  PaytmToday: undefined;
+  VendorDues: undefined;
+  Udhar: undefined;
   InsurancePlans: undefined;
   InsurancePlan: { planId: string };
 };

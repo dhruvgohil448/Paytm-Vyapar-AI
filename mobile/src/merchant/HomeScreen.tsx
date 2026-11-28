@@ -1,23 +1,45 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useIsFocused } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { fetchCreditQuote } from "../api";
 import { shelfFor, shelfImage } from "../catalog";
-import { SEEDED_NEIGHBOURS } from "../config";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
-import { alertColors, cardShadow, colors, rupee } from "../theme";
-import type { CreditQuote, ForecastItem } from "../types";
-import { arrivalLabel } from "../vendors";
-import { ErrorNote, PrimaryButton } from "../ui";
+import { colors, rupee, SHOP_NAME } from "../theme";
+import { phoneLabel, remindUdhar, udharTotal } from "../udhar";
+import { ErrorNote } from "../ui";
+import { PaytmTodaySheet, paytmTotalToday } from "./PaytmTodayScreen";
+import { vendorDueTotal, VendorDuesSheet } from "./VendorDuesScreen";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MerchantTabParamList, "Home">,
   NativeStackScreenProps<MerchantStackParamList>
 >;
+
+const NAVY = "#002E6E";
+const CYAN = "#00BAF2";
+const SLATE = "#64748B";
+const INK = "#0F172A";
+const LINE = "#E2E8F0";
+const SCREEN = "#F5F7FA";
 
 function quantityLabel(value: string, unit: string): string {
   const amount = Number(value);
@@ -30,338 +52,525 @@ function quantityLabel(value: string, unit: string): string {
   return `${shown} ${unit}`;
 }
 
-function demandSentence(factors: string[]): string | null {
-  const named = factors
-    .filter((factor) => factor !== "baseline")
-    .map((factor) => factor.charAt(0).toUpperCase() + factor.slice(1));
-  if (named.length === 0) {
-    return null;
-  }
-  if (named.length === 1) {
-    return `${named[0]} demand is lifting sales.`;
-  }
-  const last = named[named.length - 1];
-  return `${named.slice(0, -1).join(", ")} and ${last} demand is lifting sales.`;
-}
-
-function skuInText(text: string, names: string[]): string | null {
-  const haystack = text.toLowerCase();
-  const hits = names.filter((name) => haystack.includes(name.toLowerCase()));
-  hits.sort((left, right) => right.length - left.length);
-  return hits[0] ?? null;
-}
-
-function shortLine(alert: string): string {
-  if (alert === "RED") {
-    return "is short";
-  }
-  if (alert === "YELLOW") {
-    return "is getting close";
-  }
-  return "can wait";
-}
-
 export function HomeScreen({ navigation }: Props) {
   const demo = useDemo();
-  const urgent = demo.inventory[0];
-  const reds = demo.inventory.filter((item) => item.alert === "RED");
-  const yellows = demo.inventory.filter((item) => item.alert === "YELLOW");
-  const tone = urgent ? alertColors(urgent.alert) : alertColors("GREEN");
-  const shelf = urgent ? shelfFor(urgent.sku_name) : undefined;
-  const demand = urgent ? demandSentence(urgent.demand_factors) : null;
-  const hours = urgent ? Math.round(Number(urgent.runway_hours)) : 0;
-  const [quote, setQuote] = useState<CreditQuote | null>(null);
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  const dueToday = demo.inventory.filter((item) => item.alert === "RED");
+  const paytmToday = paytmTotalToday(demo.ledger?.entries, demo.paytmTestReceipts);
+  const vendorDue = vendorDueTotal(demo.restocks);
+  const udhar = udharTotal(demo.udharBills);
+  const reminders = demo.udharBills.slice(0, 3);
+  const [editingCash, setEditingCash] = useState(false);
+  const [paytmSheetOpen, setPaytmSheetOpen] = useState(false);
+  const [vendorSheet, setVendorSheet] = useState(false);
+  const [cashMode, setCashMode] = useState<"exact" | "add" | "expense">("exact");
+  const [cashDraft, setCashDraft] = useState(demo.cashOnHand);
+  const [cashError, setCashError] = useState<string | null>(null);
+  const [reminded, setReminded] = useState<string | null>(null);
   const announcement = demo.soundbox?.last_announcement ?? "";
-  const announcedSku = skuInText(announcement, demo.inventory.map((item) => item.sku_name));
-  const offer = demo.offer;
-  const loanOpen = offer && offer.status !== "SETTLED";
-  const loanValue = loanOpen ? rupee(offer.outstanding_balance) : "None";
-  const loanLabel = !offer ? "Nothing open" : offer.status === "PENDING" ? "Ready" : offer.status === "SETTLED" ? "Settled" : "Outstanding";
-
-  useEffect(() => {
-    if (!urgent) {
-      setQuote(null);
-      return undefined;
-    }
-    let alive = true;
-    setQuote(null);
-    fetchCreditQuote(urgent.sku_name)
-      .then((next) => {
-        if (alive) {
-          setQuote(next);
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setQuote(null);
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [urgent]);
 
   if (demo.loading && demo.inventory.length === 0) {
-    return <ActivityIndicator style={styles.loader} color={colors.paytm} />;
+    return <ActivityIndicator style={styles.loader} color={CYAN} />;
   }
 
-  const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
-  const watch = [...reds, ...yellows].filter((item) => item.sku_name !== urgent?.sku_name).slice(0, 8);
-  const shelfRow = watch.length > 0 ? watch : demo.inventory.filter((item) => item.sku_name !== urgent?.sku_name).slice(0, 6);
-  const runway = Math.max(0.08, Math.min(1, (Number.isNaN(hours) ? 0 : hours) / 72));
-  const offerCount = demo.recipientCount ?? SEEDED_NEIGHBOURS;
+  function openCashEditor() {
+    setCashMode("exact");
+    setCashDraft(String(Number(demo.cashOnHand)));
+    setCashError(null);
+    setEditingCash(true);
+  }
+
+  function chooseCashMode(next: "exact" | "add" | "expense") {
+    setCashMode(next);
+    setCashError(null);
+    setCashDraft(next === "exact" ? String(Number(demo.cashOnHand)) : "");
+  }
+
+  function nudgeCash(step: number) {
+    const current = Number(cashDraft.replace(/,/g, "").trim());
+    const base = Number.isFinite(current) ? current : 0;
+    const next = Math.max(0, base + step);
+    setCashDraft(String(next));
+    setCashError(null);
+  }
+
+  function saveCash() {
+    const parsed = Number(cashDraft.replace(/,/g, "").trim());
+    const current = Number(demo.cashOnHand);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 9999999.99) {
+      setCashError(cashMode === "exact" ? "Enter the cash you counted in the drawer." : "Enter an amount.");
+      return;
+    }
+    let next = parsed;
+    if (cashMode === "add") {
+      next = current + parsed;
+    } else if (cashMode === "expense") {
+      if (parsed > current) {
+        setCashError("That is more than the cash in the drawer.");
+        return;
+      }
+      next = current - parsed;
+    }
+    if (next > 9999999.99) {
+      setCashError("That amount is too large for the drawer.");
+      return;
+    }
+    demo.setCashOnHand(next.toFixed(2));
+    setCashError(null);
+    setEditingCash(false);
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-      {urgent ? (
-        <View style={styles.hero}>
-          <Text style={styles.date}>{today}</Text>
-          <View style={styles.heroTop}>
-            <View style={styles.heroCopy}>
-              <Text style={styles.heroTitle}>
-                {urgent.sku_name} {shortLine(urgent.alert)}
-              </Text>
-              <Text style={styles.heroBody}>
-                {quantityLabel(urgent.estimated_units_remaining, shelf?.unit ?? "units")} left
-                {Number.isNaN(hours) ? "" : `, about ${hours} hours`}
-              </Text>
-              {demand ? <Text style={styles.heroDemand}>{demand}</Text> : null}
+    <View style={styles.screen}>
+      {focused ? <StatusBar style="light" /> : null}
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <View style={[styles.header, { marginTop: -insets.top, paddingTop: insets.top + 10 }]}>
+          <View style={styles.headerRow}>
+            <View style={styles.headerCopy}>
+              <Text style={styles.store}>{SHOP_NAME}</Text>
+              <View style={styles.headerMeta}>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>Paytm for Business</Text>
+                </View>
+                <Text style={styles.date}>{today}</Text>
+              </View>
             </View>
-            <View style={styles.photo}>
-              {shelfImage(shelf) ? (
-                <Image source={shelfImage(shelf)} style={styles.photoImage} resizeMode="cover" />
-              ) : (
-                <Text style={styles.photoEmoji}>{shelf?.emoji ?? "📦"}</Text>
-              )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Test a Paytm QR payment"
+              onPress={demo.recordTestPaytm}
+              style={styles.qrPill}
+            >
+              <View style={styles.qrDot} />
+              <Text style={styles.qrText}>Test QR +₹</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.grid}>
+          <Pressable style={[styles.card, styles.cardCash]} onPress={openCashEditor}>
+            <View style={styles.cardTop}>
+              <View style={[styles.iconBadge, { backgroundColor: "#ECFDF5" }]}>
+                <Ionicons name="wallet" size={16} color="#10B981" />
+              </View>
+              <View style={styles.editPill}>
+                <Text style={styles.editPillText}>Update</Text>
+              </View>
             </View>
-          </View>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${runway * 100}%`, backgroundColor: tone.fg }]} />
-          </View>
-          <PrimaryButton label={`Restock ${urgent.sku_name}`} onPress={() => navigation.navigate("Product", { sku: urgent.sku_name })} />
-          <Pressable
-            onPress={() => {
-              demo.chooseSku(urgent.sku_name);
-              navigation.navigate("Credit");
-            }}
-          >
-            <Text style={styles.fund}>
-              {quote ? `Paytm can cover ${rupee(quote.suggested_amount)} of this order` : "Check what Paytm can cover"}
-            </Text>
+            <Text style={styles.cardLabel}>Cash in Shop</Text>
+            <Text style={styles.cardValue}>{rupee(demo.cashOnHand)}</Text>
+          </Pressable>
+
+          <Pressable style={[styles.card, styles.cardPaytm]} onPress={() => setPaytmSheetOpen(true)}>
+            <View style={styles.cardTop}>
+              <View style={[styles.iconBadge, { backgroundColor: "#E0F7FE" }]}>
+                <Ionicons name="qr-code" size={16} color={CYAN} />
+              </View>
+              <Text style={styles.micro}>UPI / QR</Text>
+            </View>
+            <Text style={styles.cardLabel}>Paytm Today</Text>
+            <Text style={styles.cardValue}>{rupee(paytmToday)}</Text>
+          </Pressable>
+
+          <Pressable style={[styles.card, styles.cardVendor]} onPress={() => setVendorSheet(true)}>
+            <View style={styles.cardTop}>
+              <View style={[styles.iconBadge, { backgroundColor: "#FFFBEB" }]}>
+                <Ionicons name="receipt" size={16} color="#F59E0B" />
+              </View>
+              <Text style={styles.micro}>Pay on delivery</Text>
+            </View>
+            <Text style={styles.cardLabel}>Due to Vendors</Text>
+            <Text style={[styles.cardValue, Number(vendorDue) > 0 && styles.cardValueAmber]}>{rupee(vendorDue)}</Text>
+          </Pressable>
+
+          <Pressable style={[styles.card, styles.cardUdhar]} onPress={() => navigation.navigate("Udhar")}>
+            <View style={styles.cardTop}>
+              <View style={[styles.iconBadge, { backgroundColor: "#FEF2F2" }]}>
+                <Ionicons name="people" size={16} color="#EF4444" />
+              </View>
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{demo.udharBills.length}</Text>
+              </View>
+            </View>
+            <Text style={styles.cardLabel}>Udhar of User</Text>
+            <Text style={[styles.cardValue, styles.cardValueRed]}>{rupee(udhar)}</Text>
           </Pressable>
         </View>
-      ) : (
-        <View style={styles.hero}>
-          <Text style={styles.heroTitle}>Stock has not loaded yet.</Text>
-        </View>
-      )}
 
-      <View style={styles.body}>
-        <ErrorNote message={demo.error} />
-        <PrimaryButton label="Vendors" tone="navy" onPress={() => navigation.navigate("Vendors")} />
+        <View style={styles.body}>
+          <ErrorNote message={demo.error} />
 
-        {shelfRow.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>{watch.length > 0 ? "Also on watch" : "On the shelf"}</Text>
-              <Pressable onPress={() => navigation.navigate("Stock")}>
-                <Text style={styles.sectionLink}>All stock</Text>
+              <Text style={styles.sectionTitle}>Restock today</Text>
+              <View style={styles.sectionActions}>
+                <Pressable onPress={() => navigation.navigate("Stock")} hitSlop={6}>
+                  <Text style={styles.sectionLink}>All stock</Text>
+                </Pressable>
+                <Pressable style={styles.addPill} onPress={() => navigation.navigate("AddStock")}>
+                  <Text style={styles.addPillText}>+ Add / Restock</Text>
+                </Pressable>
+              </View>
+            </View>
+            {dueToday.length === 0 ? (
+              <Text style={styles.quiet}>Nothing runs out today. The shelf can wait.</Text>
+            ) : (
+              dueToday.map((item) => {
+                const shelf = shelfFor(item.sku_name);
+                const photo = shelfImage(shelf);
+                const hours = Math.round(Number(item.runway_hours));
+                return (
+                  <View key={item.inventory_id} style={styles.stock}>
+                    <Pressable
+                      style={styles.stockMain}
+                      onPress={() => navigation.navigate("ProductCategories", { sku: item.sku_name, correct: true })}
+                    >
+                      <View style={styles.stockPhoto}>
+                        {photo ? (
+                          <Image source={photo} style={styles.photoImage} resizeMode="cover" />
+                        ) : (
+                          <Text style={styles.emoji}>{shelf?.emoji ?? "📦"}</Text>
+                        )}
+                      </View>
+                      <View style={styles.stockCopy}>
+                        <Text style={styles.stockName}>{item.sku_name}</Text>
+                        <Text style={styles.stockMeta}>
+                          {quantityLabel(item.estimated_units_remaining, shelf?.unit ?? "units")} left
+                          {Number.isNaN(hours) ? "" : ` • ${hours}h`}
+                        </Text>
+                        <View style={styles.needPill}>
+                          <Text style={styles.needPillText}>Needs restock today</Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Restock ${item.sku_name}`}
+                      onPress={() => navigation.navigate("Product", { sku: item.sku_name })}
+                      style={styles.restockBtn}
+                    >
+                      <Text style={styles.restockBtnText}>+ Restock</Text>
+                    </Pressable>
+                  </View>
+                );
+              })
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Pending Udhar Reminders</Text>
+              <Pressable onPress={() => navigation.navigate("Udhar")} hitSlop={6}>
+                <Text style={styles.sectionLink}>All udhar</Text>
               </Pressable>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-              {shelfRow.map((item) => {
-                const itemShelf = shelfFor(item.sku_name);
-                const itemTone = alertColors(item.alert);
-                const itemHours = Math.round(Number(item.runway_hours));
-                return (
-                  <Pressable
-                    key={item.inventory_id}
-                    style={styles.chip}
-                    onPress={() => navigation.navigate("Product", { sku: item.sku_name })}
-                  >
-                    <View style={styles.chipPhoto}>
-                      {shelfImage(itemShelf) ? (
-                        <Image source={shelfImage(itemShelf)} style={styles.photoImage} resizeMode="cover" />
-                      ) : (
-                        <Text style={styles.chipEmoji}>{itemShelf?.emoji ?? "📦"}</Text>
-                      )}
-                    </View>
-                    <Text style={styles.chipName} numberOfLines={1}>
-                      {item.sku_name}
-                    </Text>
-                    <Text style={[styles.chipHours, { color: itemTone.fg }]}>
-                      {Number.isNaN(itemHours) ? item.runway_hours : `${itemHours}h`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            {reminders.length === 0 ? (
+              <Text style={styles.quiet}>No customer still owes the shop.</Text>
+            ) : null}
+            {reminders.map((bill) => (
+              <View key={bill.id} style={styles.remind}>
+                <View style={styles.stockCopy}>
+                  <Text style={styles.stockName}>{bill.name}</Text>
+                  <Text style={styles.stockMeta}>+91 {phoneLabel(bill.phone)}</Text>
+                  <Text style={styles.remindDue}>{rupee(bill.amount)} · {bill.item}</Text>
+                  {reminded === bill.id ? <Text style={styles.reminded}>WhatsApp reminder is ready to send.</Text> : null}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remind ${bill.name} on WhatsApp`}
+                  onPress={() => {
+                    if (remindUdhar(bill)) {
+                      setReminded(bill.id);
+                    }
+                  }}
+                  style={styles.bell}
+                >
+                  <Ionicons name="notifications" size={18} color="#FFFFFF" />
+                </Pressable>
+              </View>
+            ))}
           </View>
-        ) : null}
 
-        <View style={[styles.till, cardShadow]}>
-          <Pressable style={styles.tillCell} onPress={() => navigation.navigate("Stock")}>
-            <Text style={[styles.tillValue, { color: reds.length > 0 ? colors.red : colors.ink }]}>{reds.length}</Text>
-            <Text style={styles.tillLabel}>Short</Text>
-            <Text style={styles.tillSub} numberOfLines={1}>
-              {yellows.length} close
-            </Text>
+          <Pressable style={styles.vendors} onPress={() => navigation.navigate("Vendors")}>
+            <Ionicons name="storefront" size={18} color={NAVY} />
+            <Text style={styles.vendorsText}>Vendors</Text>
+            <Ionicons name="chevron-forward" size={16} color={SLATE} />
           </Pressable>
-          <View style={styles.tillRule} />
-          <Pressable style={styles.tillCell} onPress={() => navigation.navigate("Credit")}>
-            <Text style={styles.tillMoney} numberOfLines={1}>
-              {loanValue}
-            </Text>
-            <Text style={styles.tillLabel}>Loan</Text>
-            <Text style={styles.tillSub} numberOfLines={1}>
-              {loanLabel}
-            </Text>
-          </Pressable>
-          <View style={styles.tillRule} />
-          <Pressable style={styles.tillCell} onPress={() => navigation.navigate("Offer")}>
-            <Text style={styles.tillValue}>{offerCount}</Text>
-            <Text style={styles.tillLabel}>{demo.recipientCount ? "Sent" : "Neighbours"}</Text>
-            <Text style={styles.tillSub} numberOfLines={1}>
-              {demo.recipientCount ? "WhatsApp" : "Offer waiting"}
-            </Text>
-          </Pressable>
+
+          <View style={styles.box}>
+            <View style={[styles.live, demo.soundbox?.online === false && styles.liveOff]} />
+            <View style={styles.stockCopy}>
+              <Text style={styles.boxName}>Soundbox {demo.soundbox?.online === false ? "offline" : "at the counter"}</Text>
+              <Text style={styles.announcement}>{announcement || "Nothing new from the speaker."}</Text>
+            </View>
+          </View>
         </View>
+      </ScrollView>
 
-        <Pressable
-          style={[styles.box, cardShadow]}
-          disabled={!announcedSku}
-          onPress={() => {
-            if (announcedSku) {
-              navigation.navigate("Product", { sku: announcedSku });
-            }
-          }}
-        >
-          <View style={[styles.live, demo.soundbox?.online === false && styles.liveOff]} />
-          <View style={styles.boxCopy}>
-            <Text style={styles.boxName}>Soundbox {demo.soundbox?.online === false ? "offline" : "at the counter"}</Text>
-            <Text style={styles.announcement}>{announcement || "Nothing new from the speaker."}</Text>
-            {announcedSku ? <Text style={styles.openLink}>{announcedSku}</Text> : null}
-          </View>
-        </Pressable>
+      <Modal visible={editingCash} transparent animationType="fade" onRequestClose={() => setEditingCash(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setEditingCash(false)}>
+          <Pressable style={styles.popup} onPress={() => undefined}>
+            <View style={styles.popupHead}>
+              <View style={styles.popupMark}>
+                <Ionicons name="wallet" size={20} color="#10B981" />
+              </View>
+              <View style={styles.popupTitles}>
+                <Text style={styles.popupTitle}>Update Shop Cash (Galla)</Text>
+                <Text style={styles.popupBalance}>Current balance: {rupee(demo.cashOnHand)}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setEditingCash(false)} style={styles.popupClose}>
+                <Ionicons name="close" size={18} color={SLATE} />
+              </Pressable>
+            </View>
 
-        {demo.restocks.length === 0 ? (
-          <Text style={styles.quiet}>No order on the way today.</Text>
-        ) : (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Arriving</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-              {demo.restocks.map((order) => {
-                const orderShelf = shelfFor(order.sku);
+            <View style={styles.modes}>
+              {(
+                [
+                  ["exact", "Set Exact"],
+                  ["add", "+ Add Cash"],
+                  ["expense", "- Expense"],
+                ] as const
+              ).map(([key, label]) => {
+                const on = cashMode === key;
                 return (
-                  <Pressable
-                    key={order.id}
-                    style={[styles.delivery, cardShadow]}
-                    onPress={() => navigation.navigate("Product", { sku: order.sku })}
-                  >
-                    <View style={styles.deliveryPhoto}>
-                      {shelfImage(orderShelf) ? (
-                        <Image source={shelfImage(orderShelf)} style={styles.photoImage} resizeMode="cover" />
-                      ) : (
-                        <Text style={styles.chipEmoji}>{orderShelf?.emoji ?? "📦"}</Text>
-                      )}
-                    </View>
-                    <View style={styles.deliveryCopy}>
-                      <Text style={styles.deliveryWhen}>{arrivalLabel(order.deliveryDate)}</Text>
-                      <Text style={styles.deliverySku}>{order.sku}</Text>
-                      <Text style={styles.deliveryMeta}>
-                        {order.units} {orderShelf?.unit ?? "units"} · {order.vendorName}
-                      </Text>
-                    </View>
+                  <Pressable key={key} onPress={() => chooseCashMode(key)} style={[styles.mode, on && styles.modeOn]}>
+                    <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
-          </View>
-        )}
-      </View>
-    </ScrollView>
+            </View>
+
+            <Text style={styles.fieldLabel}>
+              {cashMode === "exact"
+                ? "Enter Physical Cash in Drawer (₹)"
+                : cashMode === "add"
+                  ? "Cash to add (₹)"
+                  : "Expense to take out (₹)"}
+            </Text>
+            <View style={styles.amountBox}>
+              <Text style={styles.rupeeMark}>₹</Text>
+              <TextInput
+                value={cashDraft}
+                onChangeText={(value) => {
+                  setCashDraft(value.replace(/[^\d.]/g, ""));
+                  setCashError(null);
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor="#CBD5E1"
+                style={styles.amountInput}
+              />
+              <View style={styles.stepper}>
+                <Pressable accessibilityLabel="Increase amount" onPress={() => nudgeCash(100)} style={styles.step}>
+                  <Ionicons name="chevron-up" size={14} color={SLATE} />
+                </Pressable>
+                <View style={styles.stepRule} />
+                <Pressable accessibilityLabel="Decrease amount" onPress={() => nudgeCash(-100)} style={styles.step}>
+                  <Ionicons name="chevron-down" size={14} color={SLATE} />
+                </Pressable>
+              </View>
+            </View>
+            {cashError ? <Text style={styles.cashError}>{cashError}</Text> : null}
+
+            <View style={styles.quickRow}>
+              {[500, 1000, 2000, 5000].map((amount) => (
+                <Pressable key={amount} onPress={() => nudgeCash(amount)} style={styles.quick}>
+                  <Text style={styles.quickText}>+₹{amount.toLocaleString("en-IN")}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable onPress={saveCash} style={styles.saveCash}>
+              <Text style={styles.saveCashText}>Save Cash Balance</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <PaytmTodaySheet visible={paytmSheetOpen} onClose={() => setPaytmSheetOpen(false)} />
+      <VendorDuesSheet visible={vendorSheet} onClose={() => setVendorSheet(false)} />
+    </View>
   );
 }
 
+const cardShadow = {
+  shadowColor: "#0F172A",
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.06,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: SCREEN,
+  },
   loader: {
     marginTop: 40,
   },
   page: {
     paddingBottom: 28,
+    backgroundColor: SCREEN,
   },
-  hero: {
-    backgroundColor: colors.navy,
+  header: {
+    backgroundColor: NAVY,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 18,
-    gap: 14,
+    paddingBottom: 28,
   },
-  date: {
-    color: "#9FB3C8",
-    fontSize: 13,
-    fontWeight: "700",
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
   },
-  heroTop: {
+  headerCopy: {
+    flex: 1,
+    gap: 8,
+  },
+  store: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  headerMeta: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    flexWrap: "wrap",
+    gap: 8,
   },
-  heroCopy: {
-    flex: 1,
-    gap: 6,
+  badge: {
+    backgroundColor: "rgba(0,186,242,0.18)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  heroTitle: {
-    color: "#FFFFFF",
-    fontSize: 28,
-    lineHeight: 32,
+  badgeText: {
+    color: CYAN,
+    fontSize: 11,
     fontWeight: "800",
-    letterSpacing: -0.4,
   },
-  heroBody: {
-    color: "#D9E2EC",
-    fontSize: 15,
-    lineHeight: 21,
+  date: {
+    color: "#C5D4E8",
+    fontSize: 12,
+    fontWeight: "600",
   },
-  heroDemand: {
-    color: colors.paytm,
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: "700",
+  qrPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
-  photo: {
-    width: 88,
-    height: 88,
-    borderRadius: 18,
+  qrDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: CYAN,
+  },
+  qrText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 12,
+    paddingHorizontal: 16,
+    marginTop: -18,
+  },
+  card: {
+    width: "48%",
     backgroundColor: "#FFFFFF",
-    overflow: "hidden",
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: LINE,
+    padding: 14,
+    gap: 8,
+    ...cardShadow,
+  },
+  cardCash: {
+    borderColor: "#10B981",
+  },
+  cardPaytm: {
+    borderColor: "#00BAF2",
+  },
+  cardVendor: {
+    borderColor: "#F59E0B",
+  },
+  cardUdhar: {
+    borderColor: "#EF4444",
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  iconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 3,
-    borderColor: colors.paytm,
   },
-  photoImage: {
-    width: "100%",
-    height: "100%",
-  },
-  photoEmoji: {
-    fontSize: 42,
-  },
-  track: {
-    height: 6,
+  editPill: {
+    backgroundColor: "#E0F7FE",
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.16)",
-    overflow: "hidden",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  fill: {
-    height: 6,
-    borderRadius: 999,
-  },
-  fund: {
-    color: colors.paytm,
-    fontSize: 14,
+  editPillText: {
+    color: NAVY,
+    fontSize: 11,
     fontWeight: "800",
-    textAlign: "center",
+  },
+  micro: {
+    color: SLATE,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  countBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FEF2F2",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  countBadgeText: {
+    color: "#DC2626",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  cardLabel: {
+    color: SLATE,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  cardValue: {
+    color: INK,
+    fontSize: 22,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  cardValueAmber: {
+    color: "#D97706",
+  },
+  cardValueRed: {
+    color: "#DC2626",
   },
   body: {
     padding: 16,
@@ -372,173 +581,342 @@ const styles = StyleSheet.create({
   },
   sectionHead: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   sectionTitle: {
-    color: colors.ink,
+    color: NAVY,
     fontSize: 17,
-    fontWeight: "800",
+    fontWeight: "700",
+    flexShrink: 1,
   },
-  sectionLink: {
-    color: colors.paytmDark,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  strip: {
-    gap: 12,
-    paddingRight: 4,
-  },
-  chip: {
-    width: 84,
-    gap: 6,
-  },
-  chipPhoto: {
-    width: 84,
-    height: 84,
-    borderRadius: 14,
-    backgroundColor: colors.card,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipEmoji: {
-    fontSize: 32,
-  },
-  chipName: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  chipHours: {
-    fontSize: 12,
-    fontWeight: "800",
-    marginTop: -2,
-  },
-  till: {
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: "hidden",
-  },
-  tillCell: {
-    flex: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-    gap: 2,
-  },
-  tillRule: {
-    width: 1,
-    backgroundColor: colors.line,
-  },
-  tillValue: {
-    color: colors.ink,
-    fontSize: 24,
-    fontWeight: "800",
-    letterSpacing: -0.4,
-  },
-  tillMoney: {
-    color: colors.ink,
-    fontSize: 18,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  tillLabel: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  tillSub: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  quiet: {
-    color: colors.muted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  delivery: {
-    width: 240,
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 10,
+  sectionActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
   },
-  deliveryPhoto: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
+  sectionLink: {
+    color: CYAN,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  addPill: {
+    backgroundColor: NAVY,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  addPillText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  quiet: {
+    color: SLATE,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  stock: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: LINE,
+    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  stockMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  stockPhoto: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
     overflow: "hidden",
-    backgroundColor: colors.bg,
+    backgroundColor: SCREEN,
     alignItems: "center",
     justifyContent: "center",
   },
-  deliveryCopy: {
-    flex: 1,
-    gap: 2,
+  photoImage: {
+    width: "100%",
+    height: "100%",
   },
-  deliveryWhen: {
+  emoji: {
+    fontSize: 22,
+  },
+  stockCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  stockName: {
+    color: INK,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  stockMeta: {
+    color: SLATE,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  needPill: {
+    alignSelf: "flex-start",
+    backgroundColor: "#FEF2F2",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginTop: 2,
+  },
+  needPillText: {
+    color: "#DC2626",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  restockBtn: {
+    backgroundColor: "#E0F7FE",
+    borderColor: CYAN,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  restockBtnText: {
+    color: NAVY,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  remind: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: LINE,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  remindDue: {
+    color: "#DC2626",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  reminded: {
     color: colors.green,
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
   },
-  deliverySku: {
-    color: colors.ink,
-    fontSize: 16,
-    fontWeight: "800",
+  bell: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#075E54",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  deliveryMeta: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 16,
+  vendors: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: LINE,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  vendorsText: {
+    flex: 1,
+    color: NAVY,
+    fontSize: 15,
+    fontWeight: "700",
   },
   box: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: LINE,
     padding: 14,
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
     alignItems: "flex-start",
-    borderWidth: 1,
-    borderColor: colors.line,
   },
   live: {
     width: 10,
     height: 10,
     borderRadius: 5,
     backgroundColor: colors.green,
-    marginTop: 5,
+    marginTop: 4,
   },
   liveOff: {
     backgroundColor: colors.red,
   },
-  boxCopy: {
-    flex: 1,
-    gap: 4,
-  },
   boxName: {
-    color: colors.ink,
+    color: INK,
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   announcement: {
-    color: colors.ink,
-    fontSize: 16,
-    lineHeight: 22,
+    color: INK,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "600",
   },
-  openLink: {
-    color: colors.paytmDark,
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "center",
+    paddingHorizontal: 18,
+  },
+  popup: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 16,
+    gap: 14,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  popupHead: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  popupMark: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "#ECFDF5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  popupTitles: {
+    flex: 1,
+    gap: 2,
+  },
+  popupTitle: {
+    color: INK,
+    fontSize: 17,
+    fontWeight: "800",
+  },
+  popupBalance: {
+    color: SLATE,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  popupClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modes: {
+    flexDirection: "row",
+    backgroundColor: "#F1F5F9",
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
+  mode: {
+    flex: 1,
+    borderRadius: 10,
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  modeOn: {
+    backgroundColor: NAVY,
+  },
+  modeText: {
+    color: SLATE,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  modeTextOn: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+  },
+  fieldLabel: {
+    color: INK,
     fontSize: 14,
+    fontWeight: "700",
+  },
+  amountBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: LINE,
+    borderRadius: 14,
+    paddingLeft: 14,
+    paddingRight: 8,
+    minHeight: 64,
+    gap: 8,
+  },
+  rupeeMark: {
+    color: SLATE,
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  amountInput: {
+    flex: 1,
+    color: INK,
+    fontSize: 28,
+    fontWeight: "800",
+    paddingVertical: 8,
+  },
+  stepper: {
+    width: 36,
+    borderRadius: 10,
+    backgroundColor: "#EEF2F6",
+    overflow: "hidden",
+  },
+  step: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 26,
+  },
+  stepRule: {
+    height: 1,
+    backgroundColor: "#E2E8F0",
+  },
+  cashError: {
+    color: "#DC2626",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  quickRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  quick: {
+    flex: 1,
+    backgroundColor: "#F1F5F9",
+    borderRadius: 12,
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  quickText: {
+    color: INK,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  saveCash: {
+    backgroundColor: NAVY,
+    borderRadius: 14,
+    alignItems: "center",
+    paddingVertical: 15,
+  },
+  saveCashText: {
+    color: "#FFFFFF",
+    fontSize: 16,
     fontWeight: "800",
   },
 });

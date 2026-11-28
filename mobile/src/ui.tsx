@@ -148,6 +148,7 @@ export function SecondaryButton({
 const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
+    backgroundColor: colors.bg,
   },
   scroll: {
     padding: 16,
@@ -211,7 +212,9 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
     padding: 16,
     gap: 8,
     ...cardShadow,

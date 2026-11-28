@@ -8,7 +8,7 @@ import { fetchMerchant } from "../api";
 import { shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
-import { alertColors, cardShadow, colors, rupee } from "../theme";
+import { alertColors, cardShadow, colors, rupee, SHOP_NAME } from "../theme";
 import type { MerchantProfile } from "../types";
 import { ErrorNote, PrimaryButton } from "../ui";
 
@@ -97,25 +97,31 @@ export function ProfileScreen({ navigation }: Props) {
 
   const soundbox = shop?.soundbox_device_id ?? demo.soundbox?.device_id ?? "Not linked";
   const speaker = demo.soundbox?.online ? "Online" : demo.soundbox ? "Offline" : "Checking";
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 
   return (
-    <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
         {!shop && !failed ? <ActivityIndicator color={colors.paytm} /> : null}
-        {shop ? (
-          <View style={styles.identity}>
-            <View style={styles.mark}>
-              <Text style={styles.markText}>RK</Text>
-            </View>
-            <View style={styles.identityText}>
-              <Text style={styles.shop}>{shop.business_name}</Text>
-              <Text style={styles.place}>
-                {placeLabel(shop.pincode)} · {shop.pincode}
-              </Text>
-              <Text style={styles.phone}>{phoneLabel(shop.phone_number)}</Text>
-            </View>
+        <View style={styles.identity}>
+          <View style={styles.mark}>
+            <Text style={styles.markText}>GK</Text>
           </View>
-        ) : null}
+          <View style={styles.identityText}>
+            <Text style={styles.shop}>{SHOP_NAME}</Text>
+            <View style={styles.badgeRow}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>Paytm for Business</Text>
+              </View>
+              <Text style={styles.date}>{today}</Text>
+            </View>
+            {shop ? (
+              <Text style={styles.place}>
+                {placeLabel(shop.pincode)} · {shop.pincode} · {phoneLabel(shop.phone_number)}
+              </Text>
+            ) : null}
+          </View>
+        </View>
       </View>
 
       <View style={styles.body}>
@@ -207,15 +213,19 @@ export function ProfileScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
   page: {
     paddingBottom: 28,
+    backgroundColor: colors.bg,
   },
   hero: {
     backgroundColor: colors.navy,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 20,
-    gap: 16,
+    paddingTop: 14,
+    paddingBottom: 18,
   },
   identity: {
     flexDirection: "row",
@@ -223,9 +233,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
+    width: 52,
+    height: 52,
+    borderRadius: 16,
     backgroundColor: colors.paytm,
     alignItems: "center",
     justifyContent: "center",
@@ -233,7 +243,7 @@ const styles = StyleSheet.create({
   markText: {
     color: colors.navy,
     fontWeight: "800",
-    fontSize: 26,
+    fontSize: 18,
   },
   identityText: {
     flex: 1,
@@ -241,20 +251,37 @@ const styles = StyleSheet.create({
   },
   shop: {
     color: "#FFFFFF",
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
-  place: {
-    color: "#D9E2EC",
-    fontSize: 15,
+  badgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  badge: {
+    backgroundColor: "rgba(0,186,242,0.18)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  badgeText: {
+    color: colors.paytm,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  date: {
+    color: "#C5D4E8",
+    fontSize: 12,
     fontWeight: "600",
   },
-  phone: {
-    color: colors.paytm,
-    fontSize: 15,
-    fontWeight: "800",
+  place: {
+    color: "#D9E2EC",
+    fontSize: 13,
+    fontWeight: "600",
   },
   body: {
     padding: 16,
@@ -264,7 +291,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: colors.card,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.line,
     overflow: "hidden",
   },

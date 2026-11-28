@@ -1,7 +1,7 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { useDemo } from "../DemoContext";
@@ -12,6 +12,247 @@ import { BackButton, ErrorNote, PageTitle, PrimaryButton, ScreenScroll } from ".
 type Props = NativeStackScreenProps<MerchantStackParamList, "AddStock">;
 
 const UNITS = ["kg", "L", "pack", "piece"];
+const DEFAULT_VENDOR = "Mahavir FMCG Wholesale";
+const MODAL_NAVY = "#002E6E";
+
+export function AddRestockModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const demo = useDemo();
+  const [name, setName] = useState("");
+  const [qty, setQty] = useState("10");
+  const [totalCost, setTotalCost] = useState("");
+  const [vendorName, setVendorName] = useState(DEFAULT_VENDOR);
+  const [payOnDelivery, setPayOnDelivery] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+    setName("");
+    setQty("10");
+    setTotalCost("");
+    setVendorName(DEFAULT_VENDOR);
+    setPayOnDelivery(true);
+    setFormError(null);
+  }, [visible]);
+
+  function stepQty(delta: number) {
+    const parsed = Number(qty.replace(/\D/g, ""));
+    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    const next = Math.min(99999, Math.max(1, base + delta));
+    setQty(String(next));
+    setFormError(null);
+  }
+
+  function stepCost(delta: number) {
+    const parsed = Number(totalCost.replace(/,/g, "").trim());
+    const base = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    const next = Math.min(9999999, Math.max(0, Math.round(base + delta)));
+    setTotalCost(next === 0 ? "" : String(next));
+    setFormError(null);
+  }
+
+  async function confirm() {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFormError("Enter the item name.");
+      return;
+    }
+    if (trimmedName.length > 100) {
+      setFormError("Keep the item name under 100 characters.");
+      return;
+    }
+    const parsedQty = Number(qty.trim());
+    if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > 99999) {
+      setFormError("Enter a valid restock quantity.");
+      return;
+    }
+    const rawCost = totalCost.replace(/,/g, "").trim();
+    const parsedCost = rawCost.length === 0 ? 0 : Number(rawCost);
+    if (!Number.isFinite(parsedCost) || parsedCost < 0 || parsedCost > 9999999) {
+      setFormError("Enter a valid total cost.");
+      return;
+    }
+    const trimmedVendor = vendorName.trim();
+    if (!trimmedVendor) {
+      setFormError("Enter a vendor or distributor name.");
+      return;
+    }
+    setFormError(null);
+    try {
+      await demo.recordManualRestock({
+        name: trimmedName,
+        qty: Math.round(parsedQty),
+        totalPaise: Math.round(parsedCost * 100),
+        vendorName: trimmedVendor,
+        payOnDelivery,
+      });
+      onClose();
+    } catch {
+      setFormError(demo.error ?? "Could not save this restock.");
+    }
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={modalStyles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={modalStyles.cardWrap}>
+          <ScrollView
+            style={modalStyles.card}
+            contentContainerStyle={modalStyles.cardContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={modalStyles.header}>
+              <View style={modalStyles.iconBox}>
+                <Ionicons name="cube-outline" size={22} color={MODAL_NAVY} />
+              </View>
+              <View style={modalStyles.headerCopy}>
+                <Text style={modalStyles.title}>Add / Restock Stock</Text>
+                <Text style={modalStyles.subtitle}>Updates inventory &amp; vendor dues automatically</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={modalStyles.closeBtn}>
+                <Ionicons name="close" size={18} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <View style={modalStyles.field}>
+              <Text style={modalStyles.label}>Item Name</Text>
+              <TextInput
+                value={name}
+                onChangeText={(value) => {
+                  setName(value);
+                  setFormError(null);
+                }}
+                placeholder="e.g., Amul Taaza Milk 500ml"
+                placeholderTextColor="#94A3B8"
+                style={modalStyles.input}
+              />
+            </View>
+
+            <View style={modalStyles.splitRow}>
+              <View style={modalStyles.splitCol}>
+                <Text style={modalStyles.label}>Restock Qty</Text>
+                <View style={modalStyles.stepperBox}>
+                  <TextInput
+                    value={qty}
+                    onChangeText={(value) => {
+                      setQty(value.replace(/\D/g, ""));
+                      setFormError(null);
+                    }}
+                    keyboardType="number-pad"
+                    style={modalStyles.stepperInput}
+                  />
+                  <View style={modalStyles.stepArrows}>
+                    <Pressable accessibilityLabel="Increase quantity" onPress={() => stepQty(1)} hitSlop={6} style={modalStyles.arrowBtn}>
+                      <Ionicons name="chevron-up" size={13} color="#475569" />
+                    </Pressable>
+                    <Pressable accessibilityLabel="Decrease quantity" onPress={() => stepQty(-1)} hitSlop={6} style={modalStyles.arrowBtn}>
+                      <Ionicons name="chevron-down" size={13} color="#475569" />
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+
+              <View style={modalStyles.splitCol}>
+                <Text style={modalStyles.label}>Total Cost (₹)</Text>
+                <View style={modalStyles.stepperBox}>
+                  <Text style={modalStyles.rupeePrefix}>₹</Text>
+                  <TextInput
+                    value={totalCost}
+                    onChangeText={(value) => {
+                      setTotalCost(value.replace(/[^\d.]/g, ""));
+                      setFormError(null);
+                    }}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    placeholderTextColor="#94A3B8"
+                    style={modalStyles.stepperInput}
+                  />
+                  <View style={modalStyles.stepArrows}>
+                    <Pressable accessibilityLabel="Increase cost" onPress={() => stepCost(100)} hitSlop={6} style={modalStyles.arrowBtn}>
+                      <Ionicons name="chevron-up" size={13} color="#475569" />
+                    </Pressable>
+                    <Pressable accessibilityLabel="Decrease cost" onPress={() => stepCost(-100)} hitSlop={6} style={modalStyles.arrowBtn}>
+                      <Ionicons name="chevron-down" size={13} color="#475569" />
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View style={modalStyles.field}>
+              <Text style={modalStyles.label}>Vendor / Distributor Name</Text>
+              <TextInput
+                value={vendorName}
+                onChangeText={(value) => {
+                  setVendorName(value);
+                  setFormError(null);
+                }}
+                placeholder="e.g., Mahavir FMCG Wholesale"
+                placeholderTextColor="#94A3B8"
+                style={modalStyles.input}
+              />
+            </View>
+
+            <View style={modalStyles.field}>
+              <Text style={modalStyles.label}>Vendor Payment Status</Text>
+              <View style={modalStyles.statusRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: payOnDelivery }}
+                  onPress={() => setPayOnDelivery(true)}
+                  style={[modalStyles.statusCard, payOnDelivery && modalStyles.statusCardDelivery]}
+                >
+                  <View style={modalStyles.statusTop}>
+                    <MaterialCommunityIcons
+                      name="truck-outline"
+                      size={20}
+                      color={payOnDelivery ? "#D97706" : "#94A3B8"}
+                    />
+                    {payOnDelivery ? <View style={modalStyles.dotDelivery} /> : null}
+                  </View>
+                  <Text style={modalStyles.statusTitle}>Pay on Delivery</Text>
+                  <Text style={modalStyles.statusSub}>Adds to &ldquo;Pending to Vendors&rdquo;</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !payOnDelivery }}
+                  onPress={() => setPayOnDelivery(false)}
+                  style={[modalStyles.statusCard, !payOnDelivery && modalStyles.statusCardPaid]}
+                >
+                  <View style={modalStyles.statusTop}>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={20}
+                      color={!payOnDelivery ? "#059669" : "#94A3B8"}
+                    />
+                    {!payOnDelivery ? <View style={modalStyles.dotPaid} /> : null}
+                  </View>
+                  <Text style={modalStyles.statusTitle}>Already Paid</Text>
+                  <Text style={modalStyles.statusSub}>Settled, no pending due</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {formError ? <Text style={modalStyles.errorText}>{formError}</Text> : null}
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={demo.busy}
+              onPress={() => void confirm()}
+              style={[modalStyles.confirmBtn, demo.busy && modalStyles.confirmBtnOff]}
+            >
+              <Text style={modalStyles.confirmBtnText}>{demo.busy ? "Confirming..." : "Confirm Restock"}</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
 
 export function AddStockScreen({ navigation }: Props) {
   const demo = useDemo();
@@ -262,6 +503,202 @@ const styles = StyleSheet.create({
   },
   unitTextOn: {
     color: "#FFFFFF",
+    fontWeight: "800",
+  },
+});
+
+const modalStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.56)",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 24,
+  },
+  cardWrap: {
+    maxHeight: "92%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    overflow: "hidden",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.24,
+    shadowRadius: 28,
+    elevation: 10,
+  },
+  card: {
+    flexGrow: 0,
+  },
+  cardContent: {
+    padding: 20,
+    gap: 16,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  iconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#E0F7FE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    color: "#0F172A",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  subtitle: {
+    color: "#64748B",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  field: {
+    gap: 6,
+  },
+  label: {
+    color: "#334155",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 14,
+    minHeight: 48,
+    color: "#0F172A",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  splitRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  splitCol: {
+    flex: 1,
+    gap: 6,
+  },
+  stepperBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    paddingLeft: 12,
+    paddingRight: 8,
+    minHeight: 48,
+    gap: 4,
+  },
+  rupeePrefix: {
+    color: "#94A3B8",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  stepperInput: {
+    flex: 1,
+    color: "#0F172A",
+    fontSize: 16,
+    fontWeight: "700",
+    paddingVertical: 8,
+  },
+  stepArrows: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  arrowBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  statusRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  statusCard: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+    padding: 12,
+    gap: 4,
+  },
+  statusCardDelivery: {
+    borderWidth: 2,
+    borderColor: "#F59E0B",
+    backgroundColor: "#FFFBEB",
+  },
+  statusCardPaid: {
+    borderWidth: 2,
+    borderColor: "#10B981",
+    backgroundColor: "#ECFDF5",
+  },
+  statusTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  dotDelivery: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#F59E0B",
+  },
+  dotPaid: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#10B981",
+  },
+  statusTitle: {
+    color: "#0F172A",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  statusSub: {
+    color: "#64748B",
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  confirmBtn: {
+    backgroundColor: MODAL_NAVY,
+    borderRadius: 14,
+    minHeight: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  confirmBtnOff: {
+    opacity: 0.6,
+  },
+  confirmBtnText: {
+    color: "#FFFFFF",
+    fontSize: 16,
     fontWeight: "800",
   },
 });

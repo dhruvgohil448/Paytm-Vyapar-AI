@@ -227,6 +227,7 @@ export function ProductCategoriesScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    backgroundColor: colors.bg,
   },
   sticky: {
     paddingHorizontal: 16,
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: "#C5D0DC",
+    borderColor: colors.line,
   },
   thumb: {
     width: 48,

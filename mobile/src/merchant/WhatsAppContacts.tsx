@@ -424,6 +424,7 @@ export function WhatsAppContacts({
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
+    backgroundColor: colors.bg,
   },
   list: {
     padding: 16,
@@ -439,7 +440,9 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
     padding: 14,
     gap: 10,
   },

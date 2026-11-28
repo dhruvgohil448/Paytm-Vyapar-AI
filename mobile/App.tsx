@@ -3,6 +3,7 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ConnectionScreen } from "./src/ConnectionScreen";
@@ -17,26 +18,45 @@ import { StockScreen } from "./src/merchant/StockScreen";
 import { VendorScreen } from "./src/merchant/VendorScreen";
 import { VendorProfileScreen } from "./src/merchant/VendorProfileScreen";
 import { VendorProductsScreen } from "./src/merchant/VendorProductsScreen";
+import { PaytmTodayScreen } from "./src/merchant/PaytmTodayScreen";
+import { UdharScreen } from "./src/merchant/UdharScreen";
+import { VendorDuesScreen } from "./src/merchant/VendorDuesScreen";
 import { InsurancePlanScreen } from "./src/merchant/InsurancePlanScreen";
 import { InsurancePlansScreen } from "./src/merchant/InsurancePlansScreen";
 import { ProfileScreen } from "./src/merchant/ProfileScreen";
 import { navigationRef, type MerchantStackParamList, type MerchantTabParamList } from "./src/navigation";
 import { Shell } from "./src/Shell";
-import { colors } from "./src/theme";
 
 const MerchantTabs = createBottomTabNavigator<MerchantTabParamList>();
 const MerchantStack = createNativeStackNavigator<MerchantStackParamList>();
 
 const tabOptions = {
   headerShown: false,
-  tabBarActiveTintColor: colors.navy,
-  tabBarInactiveTintColor: colors.muted,
+  tabBarActiveTintColor: "#002E6E",
+  tabBarInactiveTintColor: "#94A3B8",
   tabBarLabelStyle: { fontSize: 12, fontWeight: "700" as const },
-  tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },
+  tabBarStyle: {
+    backgroundColor: "#FFFFFF",
+    borderTopColor: "#E2E8F0",
+    borderTopWidth: 1,
+  },
 };
 
 function icon(name: keyof typeof Ionicons.glyphMap) {
-  return ({ color, size }: { color: string; size: number }) => <Ionicons name={name} color={color} size={size} />;
+  return ({ color, size, focused }: { color: string; size: number; focused: boolean }) => (
+    <View style={{ alignItems: "center" }}>
+      <View
+        style={{
+          height: 3,
+          width: 22,
+          borderRadius: 2,
+          marginBottom: 4,
+          backgroundColor: focused ? "#00BAF2" : "transparent",
+        }}
+      />
+      <Ionicons name={name} color={color} size={size} />
+    </View>
+  );
 }
 
 function MerchantNavigator() {
@@ -49,6 +69,9 @@ function MerchantNavigator() {
       <MerchantStack.Screen name="Vendors" component={VendorScreen} />
       <MerchantStack.Screen name="VendorProfile" component={VendorProfileScreen} />
       <MerchantStack.Screen name="VendorProducts" component={VendorProductsScreen} />
+      <MerchantStack.Screen name="PaytmToday" component={PaytmTodayScreen} />
+      <MerchantStack.Screen name="VendorDues" component={VendorDuesScreen} />
+      <MerchantStack.Screen name="Udhar" component={UdharScreen} />
       <MerchantStack.Screen name="InsurancePlans" component={InsurancePlansScreen} />
       <MerchantStack.Screen name="InsurancePlan" component={InsurancePlanScreen} />
     </MerchantStack.Navigator>

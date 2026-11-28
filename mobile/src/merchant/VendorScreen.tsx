@@ -101,6 +101,7 @@ export function VendorScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    backgroundColor: colors.bg,
   },
   sticky: {
     paddingHorizontal: 16,
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: "hidden",
     borderWidth: 1.5,
-    borderColor: "#C5D0DC",
+    borderColor: colors.line,
     shadowColor: "#0B1F33",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.07,

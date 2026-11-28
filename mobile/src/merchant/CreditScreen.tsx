@@ -167,9 +167,10 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   amount: {
-    color: colors.ink,
+    color: colors.navy,
     fontSize: 32,
     fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
   line: {
     color: colors.ink,

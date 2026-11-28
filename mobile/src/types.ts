@@ -84,6 +84,8 @@ export type LedgerEntry = {
   merchant_net: string;
   payment_reference: string;
   created_at: string;
+  payer_name?: string;
+  channel?: string;
 };
 
 export type Ledger = {
