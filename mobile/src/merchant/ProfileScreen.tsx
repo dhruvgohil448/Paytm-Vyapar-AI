@@ -5,7 +5,7 @@ import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { fetchMerchant } from "../api";
-import { shelfFor } from "../catalog";
+import { shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
 import { alertColors, cardShadow, colors, rupee } from "../theme";
@@ -185,8 +185,8 @@ export function ProfileScreen({ navigation }: Props) {
                 return (
                   <View key={item.inventory_id} style={styles.chip}>
                     <View style={styles.chipPhoto}>
-                      {shelf?.image ? (
-                        <Image source={shelf.image} style={styles.photo} resizeMode="cover" />
+                      {shelfImage(shelf) ? (
+                        <Image source={shelfImage(shelf)} style={styles.photo} resizeMode="cover" />
                       ) : (
                         <Text style={styles.emoji}>{shelf?.emoji ?? "📦"}</Text>
                       )}

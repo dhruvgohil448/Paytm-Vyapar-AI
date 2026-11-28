@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState, type ComponentRef } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-import { moneyFromPaise, shelfFor } from "../catalog";
+import { moneyFromPaise, shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
 import { colors, rupee } from "../theme";
@@ -53,10 +54,11 @@ function emptyMessage(filter: StockFilter, query: string): string {
 
 function ProductThumb({ sku }: { sku: string }) {
   const shelf = shelfFor(sku);
+  const photo = shelfImage(shelf);
   return (
     <View style={styles.thumb}>
-      {shelf?.image ? (
-        <Image source={shelf.image} style={styles.thumbImage} resizeMode="cover" />
+      {photo ? (
+        <Image source={photo} style={styles.thumbImage} resizeMode="cover" />
       ) : (
         <Text style={styles.thumbEmoji}>{shelf?.emoji ?? "📦"}</Text>
       )}
@@ -195,7 +197,20 @@ export function StockScreen({ navigation }: Props) {
   return (
     <View style={styles.screen}>
       <View style={styles.sticky}>
-        <PageTitle title="Stock" />
+        <View style={styles.titleRow}>
+          <View style={styles.titleFlex}>
+            <PageTitle title="Stock" />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add stock item"
+            onPress={() => navigation.navigate("AddStock")}
+            style={styles.addBtn}
+          >
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={styles.addBtnText}>Add</Text>
+          </Pressable>
+        </View>
         <SearchField
           value={query}
           onChangeText={setQuery}
@@ -269,6 +284,29 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 10,
     backgroundColor: colors.bg,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  titleFlex: {
+    flex: 1,
+  },
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.navy,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  addBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
   },
   filterScroll: {
     flexGrow: 0,

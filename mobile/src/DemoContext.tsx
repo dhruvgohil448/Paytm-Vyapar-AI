@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import * as api from "./api";
 import { ApiError } from "./api";
-import { initialCategoriesMap, type ProductCategory } from "./catalog";
+import { initialCategoriesMap, rememberShelf, type ProductCategory } from "./catalog";
+import { RAMESH_MERCHANT_ID } from "./config";
 import { playSoundboxClip } from "./sound";
 import type { Campaign, CreditOffer, ForecastItem, Ledger, SoundboxState } from "./types";
 import { nextDeliveryDate, type RestockOrder } from "./vendors";
@@ -33,6 +34,14 @@ type DemoValue = {
   restockIntent: RestockIntent | null;
   categoriesFor: (sku: string) => ProductCategory[];
   addCategory: (sku: string, input: { name: string; detail?: string; customCost?: string }) => ProductCategory;
+  addStockItem: (input: {
+    name: string;
+    unit: string;
+    units: string;
+    price: string;
+    restockCost: string;
+    photoUri?: string;
+  }) => void;
   connect: () => Promise<void>;
   addWatchSku: (sku: string) => void;
   setRestockIntent: (intent: RestockIntent) => void;
@@ -51,6 +60,26 @@ const DemoContext = createContext<DemoValue | null>(null);
 
 function byRunway(items: ForecastItem[]): ForecastItem[] {
   return [...items].sort((left, right) => Number(left.runway_hours) - Number(right.runway_hours));
+}
+
+function withRunway(item: ForecastItem, units: number): ForecastItem {
+  const burn = Number(item.burn_rate_units_per_day) || 1;
+  const hours = units <= 0 ? 0 : (units / burn) * 24;
+  const alert = hours < 24 ? "RED" : hours < 48 ? "YELLOW" : "GREEN";
+  const cost = Number(item.restock_cost_per_unit) || 0;
+  const reorderUnits = burn * 7;
+  return {
+    ...item,
+    estimated_units_remaining: units.toFixed(2),
+    runway_hours: hours.toFixed(2),
+    alert,
+    projected_stockout_timestamp: new Date(Date.now() + hours * 3600 * 1000).toISOString(),
+    reorder: {
+      sku_name: item.sku_name,
+      units: reorderUnits.toFixed(2),
+      cost: (reorderUnits * cost).toFixed(2),
+    },
+  };
 }
 
 export function DemoProvider({ children }: { children: ReactNode }) {
@@ -72,6 +101,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [restockIntent, setRestockIntentState] = useState<RestockIntent | null>(null);
   const [categoriesBySku, setCategoriesBySku] = useState<Record<string, ProductCategory[]>>(() => initialCategoriesMap());
   const offerRef = useRef<CreditOffer | null>(null);
+  const addedStock = useRef<ForecastItem[]>([]);
   const heardAnnouncement = useRef<string | null>(null);
   offerRef.current = offer;
 
@@ -81,7 +111,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       api.fetchLatestCampaign(),
       api.fetchSoundbox(),
     ]);
-    setInventory(byRunway(stock.items));
+    const serverNames = new Set(stock.items.map((item) => item.sku_name.toLowerCase()));
+    const extras = addedStock.current.filter((item) => !serverNames.has(item.sku_name.toLowerCase()));
+    setInventory(byRunway([...stock.items, ...extras]));
     setCampaign(latest);
     setSoundbox(speaker);
     const current = offerRef.current;
@@ -193,7 +225,49 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const addStockItem = useCallback(
+    (input: { name: string; unit: string; units: string; price: string; restockCost: string; photoUri?: string }) => {
+      const name = input.name.trim();
+      const counted = Number(input.units);
+      const burn = "1.00";
+      const draft: ForecastItem = {
+        inventory_id: `local-${Date.now()}`,
+        merchant_id: RAMESH_MERCHANT_ID,
+        sku_name: name,
+        estimated_units_remaining: counted.toFixed(2),
+        burn_rate_units_per_day: burn,
+        effective_burn_rate_units_per_day: burn,
+        runway_hours: "0.00",
+        alert: "GREEN",
+        projected_stockout_timestamp: new Date().toISOString(),
+        restock_cost_per_unit: input.restockCost,
+        demand_factors: ["Added by the shop"],
+        reorder: { sku_name: name, units: "0.00", cost: "0.00" },
+      };
+      const created = withRunway(draft, counted);
+      rememberShelf({
+        sku: name,
+        price: input.price,
+        unit: input.unit,
+        emoji: "📦",
+        photoUri: input.photoUri,
+      });
+      addedStock.current = [created, ...addedStock.current.filter((item) => item.sku_name.toLowerCase() !== name.toLowerCase())];
+      setInventory((current) =>
+        byRunway([created, ...current.filter((item) => item.sku_name.toLowerCase() !== name.toLowerCase())]),
+      );
+    },
+    [],
+  );
+
   const correctStock = useCallback(async (sku: string, units: string) => {
+    const local = addedStock.current.find((item) => item.sku_name === sku);
+    if (local) {
+      const updated = withRunway(local, Number(units));
+      addedStock.current = addedStock.current.map((item) => (item.sku_name === sku ? updated : item));
+      setInventory((current) => byRunway(current.map((item) => (item.sku_name === sku ? updated : item))));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -211,6 +285,18 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const placeRestock = useCallback(async (order: Omit<RestockOrder, "id">) => {
+    const local = addedStock.current.find((item) => item.sku_name === order.sku);
+    if (local) {
+      const nextUnits = Number(local.estimated_units_remaining) + Math.max(1, Math.round(order.units));
+      const updated = withRunway(local, nextUnits);
+      addedStock.current = addedStock.current.map((item) => (item.sku_name === order.sku ? updated : item));
+      setInventory((current) => byRunway(current.map((item) => (item.sku_name === order.sku ? updated : item))));
+      setRestocks((current) => [
+        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate() },
+        ...current,
+      ]);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -355,6 +441,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       categoriesFor,
       addCategory,
+      addStockItem,
       connect,
       addWatchSku,
       setRestockIntent,
@@ -387,6 +474,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       restockIntent,
       categoriesFor,
       addCategory,
+      addStockItem,
       connect,
       addWatchSku,
       setRestockIntent,

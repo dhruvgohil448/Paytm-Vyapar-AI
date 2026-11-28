@@ -5,7 +5,7 @@ import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { fetchCreditQuote } from "../api";
-import { shelfFor } from "../catalog";
+import { shelfFor, shelfImage } from "../catalog";
 import { SEEDED_NEIGHBOURS } from "../config";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
@@ -128,8 +128,8 @@ export function HomeScreen({ navigation }: Props) {
               {demand ? <Text style={styles.heroDemand}>{demand}</Text> : null}
             </View>
             <View style={styles.photo}>
-              {shelf?.image ? (
-                <Image source={shelf.image} style={styles.photoImage} resizeMode="cover" />
+              {shelfImage(shelf) ? (
+                <Image source={shelfImage(shelf)} style={styles.photoImage} resizeMode="cover" />
               ) : (
                 <Text style={styles.photoEmoji}>{shelf?.emoji ?? "📦"}</Text>
               )}
@@ -180,8 +180,8 @@ export function HomeScreen({ navigation }: Props) {
                     onPress={() => navigation.navigate("Product", { sku: item.sku_name })}
                   >
                     <View style={styles.chipPhoto}>
-                      {itemShelf?.image ? (
-                        <Image source={itemShelf.image} style={styles.photoImage} resizeMode="cover" />
+                      {shelfImage(itemShelf) ? (
+                        <Image source={shelfImage(itemShelf)} style={styles.photoImage} resizeMode="cover" />
                       ) : (
                         <Text style={styles.chipEmoji}>{itemShelf?.emoji ?? "📦"}</Text>
                       )}
@@ -259,8 +259,8 @@ export function HomeScreen({ navigation }: Props) {
                     onPress={() => navigation.navigate("Product", { sku: order.sku })}
                   >
                     <View style={styles.deliveryPhoto}>
-                      {orderShelf?.image ? (
-                        <Image source={orderShelf.image} style={styles.photoImage} resizeMode="cover" />
+                      {shelfImage(orderShelf) ? (
+                        <Image source={shelfImage(orderShelf)} style={styles.photoImage} resizeMode="cover" />
                       ) : (
                         <Text style={styles.chipEmoji}>{orderShelf?.emoji ?? "📦"}</Text>
                       )}

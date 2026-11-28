@@ -6,6 +6,8 @@ export type ShelfItem = {
   emoji: string;
   /** Local require() handle for the product photo. Undefined when no image exists yet. */
   image?: ReturnType<typeof require>;
+  /** Photo the merchant picked when they added the item. */
+  photoUri?: string;
 };
 
 export type ProductCategory = {
@@ -144,8 +146,29 @@ export function categoryUnitCost(baseCost: string, category?: ProductCategory): 
   return Math.max(1, base * factor).toFixed(2);
 }
 
+const addedShelf: ShelfItem[] = [];
+
+export function rememberShelf(item: ShelfItem): void {
+  const index = addedShelf.findIndex((entry) => entry.sku.toLowerCase() === item.sku.toLowerCase());
+  if (index >= 0) {
+    addedShelf[index] = item;
+    return;
+  }
+  addedShelf.unshift(item);
+}
+
 export function shelfFor(sku: string): ShelfItem | undefined {
-  return SHELF.find((item) => item.sku === sku);
+  return addedShelf.find((item) => item.sku.toLowerCase() === sku.toLowerCase()) ?? SHELF.find((item) => item.sku === sku);
+}
+
+export function shelfImage(item?: ShelfItem): ShelfItem["image"] | { uri: string } | undefined {
+  if (!item) {
+    return undefined;
+  }
+  if (item.photoUri) {
+    return { uri: item.photoUri };
+  }
+  return item.image;
 }
 
 export function paise(value: string): number {

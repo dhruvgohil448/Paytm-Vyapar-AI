@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ConnectionScreen } from "./src/ConnectionScreen";
 import { DemoProvider, useDemo } from "./src/DemoContext";
+import { AddStockScreen } from "./src/merchant/AddStockScreen";
 import { CreditScreen } from "./src/merchant/CreditScreen";
 import { HomeScreen } from "./src/merchant/HomeScreen";
 import { OfferScreen } from "./src/merchant/OfferScreen";
@@ -42,6 +43,7 @@ function MerchantNavigator() {
   return (
     <MerchantStack.Navigator screenOptions={{ headerShown: false }}>
       <MerchantStack.Screen name="MerchantTabs" component={MerchantTabScreen} />
+      <MerchantStack.Screen name="AddStock" component={AddStockScreen} />
       <MerchantStack.Screen name="ProductCategories" component={ProductCategoriesScreen} />
       <MerchantStack.Screen name="Product" component={ProductScreen} />
       <MerchantStack.Screen name="Vendors" component={VendorScreen} />

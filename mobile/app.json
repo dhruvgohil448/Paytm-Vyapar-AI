@@ -34,6 +34,13 @@
         {
           "contactsPermission": "Paytm Vyapar AI uses your contacts so you can choose who receives the WhatsApp offer."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Paytm Vyapar AI uses your photos so you can add a picture of an item on the shelf.",
+          "cameraPermission": "Paytm Vyapar AI uses the camera so you can photograph an item for the shelf."
+        }
       ]
     ]
   }

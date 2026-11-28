@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-import { shelfFor } from "../catalog";
+import { shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import { cardShadow, colors, rupee } from "../theme";
@@ -136,8 +136,8 @@ export function ProductCategoriesScreen({ navigation, route }: Props) {
             }
           >
             <View style={styles.thumb}>
-              {shelf?.image ? (
-                <Image source={shelf.image} style={styles.thumbImage} resizeMode="cover" />
+              {shelfImage(shelf) ? (
+                <Image source={shelfImage(shelf)} style={styles.thumbImage} resizeMode="cover" />
               ) : (
                 <Text style={styles.thumbEmoji}>{shelf?.emoji ?? "📦"}</Text>
               )}
