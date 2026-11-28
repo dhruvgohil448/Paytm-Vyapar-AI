@@ -312,20 +312,28 @@ export function HomeScreen({ navigation }: Props) {
       </ScrollView>
 
       <Modal visible={editingCash} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEditingCash(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
-          <Pressable
-            style={[styles.sheetBackdrop, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
-            onPress={() => setEditingCash(false)}
-          >
-            <Pressable style={[styles.popup, { maxHeight: Math.min(560, windowHeight - insets.top - insets.bottom - 36), flexShrink: 1 }]} onPress={() => undefined}>
-              <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.popupBody}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[
+            styles.sheetBackdrop,
+            {
+              paddingTop: insets.top + 16,
+              paddingBottom: Math.max(insets.bottom, 16),
+              paddingLeft: Math.max(insets.left, 14),
+              paddingRight: Math.max(insets.right, 14),
+            },
+          ]}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingCash(false)} />
+          <View style={[styles.popup, { maxHeight: Math.min(580, windowHeight - insets.top - insets.bottom - 32) }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.popupBody}>
               <View style={styles.popupHead}>
                 <View style={styles.popupMark}>
-                  <Ionicons name="wallet" size={20} color="#10B981" />
+                  <Ionicons name="wallet" size={18} color="#10B981" />
                 </View>
                 <View style={styles.popupTitles}>
-                  <Text style={styles.popupTitle} numberOfLines={2}>Update Shop Cash (Galla)</Text>
-                  <Text style={styles.popupBalance} numberOfLines={1}>Current balance: {rupee(demo.cashOnHand)}</Text>
+                  <Text style={styles.popupTitle} numberOfLines={1}>Update shop cash</Text>
+                  <Text style={styles.popupBalance} numberOfLines={1}>Galla · {rupee(demo.cashOnHand)} now</Text>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setEditingCash(false)} style={styles.popupClose}>
                   <Ionicons name="close" size={18} color={SLATE} />
@@ -383,22 +391,28 @@ export function HomeScreen({ navigation }: Props) {
               </View>
               {cashError ? <Text style={styles.cashError}>{cashError}</Text> : null}
 
-              <View style={styles.quickRow}>
-                {[500, 1000, 2000, 5000].map((amount) => (
-                  <Pressable key={amount} onPress={() => nudgeCash(amount)} style={styles.quick}>
-                    <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                      +₹{amount.toLocaleString("en-IN")}
-                    </Text>
-                  </Pressable>
+              <View style={styles.quickGrid}>
+                {[
+                  [500, 1000],
+                  [2000, 5000],
+                ].map((row) => (
+                  <View key={row[0]} style={styles.quickRow}>
+                    {row.map((amount) => (
+                      <Pressable key={amount} onPress={() => nudgeCash(amount)} style={styles.quick}>
+                        <Text style={styles.quickText} numberOfLines={1}>
+                          +₹{amount.toLocaleString("en-IN")}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 ))}
               </View>
 
               <Pressable onPress={saveCash} style={styles.saveCash}>
                 <Text style={styles.saveCashText}>Save Cash Balance</Text>
               </Pressable>
-              </ScrollView>
-            </Pressable>
-          </Pressable>
+            </ScrollView>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -781,28 +795,25 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",
     justifyContent: "center",
-    paddingHorizontal: 16,
   },
   popup: {
     width: "100%",
-    maxWidth: 420,
+    maxWidth: 460,
+    flexShrink: 1,
     alignSelf: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
     overflow: "hidden",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 8,
   },
   popupBody: {
-    padding: 16,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 18,
     gap: 14,
   },
   popupHead: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: 10,
   },
   popupMark: {
@@ -820,7 +831,7 @@ const styles = StyleSheet.create({
   },
   popupTitle: {
     color: INK,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
   },
   popupBalance: {
@@ -914,22 +925,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
+  quickGrid: {
+    gap: 8,
+  },
   quickRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
   },
   quick: {
-    flexGrow: 1,
-    flexBasis: "22%",
-    minWidth: 72,
+    flex: 1,
+    minWidth: 0,
     backgroundColor: "#F1F5F9",
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    minHeight: 40,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    minHeight: 44,
   },
   quickText: {
     color: INK,
