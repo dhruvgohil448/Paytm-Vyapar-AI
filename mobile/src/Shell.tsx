@@ -1,16 +1,31 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useDemo } from "./DemoContext";
-import { openShopProfile } from "./navigation";
+import { navigationRef, openShopProfile } from "./navigation";
 import { cardShadow, colors } from "./theme";
+
+function useRouteName(): string | undefined {
+  const [name, setName] = useState<string | undefined>(() =>
+    navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined,
+  );
+
+  useEffect(() => {
+    const sync = () => setName(navigationRef.getCurrentRoute()?.name);
+    sync();
+    return navigationRef.addListener("state", sync);
+  }, []);
+
+  return name;
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const demo = useDemo();
   const speaker = demo.soundbox;
   const live = speaker?.online !== false;
+  const onProfile = useRouteName() === "Profile";
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -28,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </View>
         </Pressable>
         <View style={styles.identity}>
-          <Text style={styles.shop}>Ramesh Kirana</Text>
+          {onProfile ? null : <Text style={styles.shop}>Ramesh Kirana</Text>}
           <Text style={styles.place}>Dadar · 400028</Text>
         </View>
         {speaker ? (

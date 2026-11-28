@@ -56,7 +56,7 @@ export function VendorQuotes({
     setUnits(Math.min(9999, Math.max(1, Math.round(next))));
   }
 
-  function orderDraft() {
+  function orderDraft(payment: "Paytm" | "Pay on delivery") {
     return {
       sku,
       vendorName: selected.name,
@@ -64,12 +64,13 @@ export function VendorQuotes({
       unitPaise: selected.unitPaise,
       totalPaise: total,
       deliveryDate: nextDeliveryDate(),
+      paidWith: payment,
     };
   }
 
   async function confirmOnDelivery() {
     try {
-      await demo.placeRestock(orderDraft());
+      await demo.placeRestock(orderDraft("Pay on delivery"));
       setFunded(null);
       setPaidWith("Pay on delivery");
       setNote(null);
@@ -81,7 +82,7 @@ export function VendorQuotes({
 
   async function confirmWithPaytm() {
     try {
-      const covered = await demo.confirmPaytmRestock(orderDraft());
+      const covered = await demo.confirmPaytmRestock(orderDraft("Paytm"));
       setFunded(covered);
       setPaidWith("Paytm");
       setNote(null);

@@ -174,7 +174,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         return byRunway(next);
       });
       setRestocks((current) => [
-        { ...order, id: `${order.sku}-${Date.now()}`, deliveryDate: order.deliveryDate || nextDeliveryDate() },
+        { ...order, id: `${order.sku}-${Date.now()}-${current.length}`, deliveryDate: order.deliveryDate || nextDeliveryDate() },
         ...current,
       ]);
     } catch (err: unknown) {

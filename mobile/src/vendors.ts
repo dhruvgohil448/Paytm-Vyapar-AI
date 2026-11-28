@@ -39,6 +39,7 @@ export type RestockOrder = {
   unitPaise: number;
   totalPaise: number;
   deliveryDate: string;
+  paidWith?: "Paytm" | "Pay on delivery";
 };
 
 function localDate(offsetDays: number): string {

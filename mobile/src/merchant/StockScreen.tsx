@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps } from "@react-navigation/native";
@@ -8,7 +8,8 @@ import { moneyFromPaise, shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
 import { colors, rupee } from "../theme";
-import { arrivalLabel, quotesFor } from "../vendors";
+import type { ForecastItem } from "../types";
+import { arrivalLabel, quotesFor, type RestockOrder } from "../vendors";
 import { AlertPill, PageTitle, RunwayBar, RunwayLabel, SearchField } from "../ui";
 
 type Props = CompositeScreenProps<
@@ -16,62 +17,230 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<MerchantStackParamList>
 >;
 
+type StockFilter = "all" | "ordered" | "available" | "low";
+
+const FILTERS: { key: StockFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "ordered", label: "Ordered" },
+  { key: "available", label: "Stock available" },
+  { key: "low", label: "Low stock" },
+];
+
+const EMPTY_MESSAGES: Record<StockFilter, string> = {
+  all: "No stock loaded yet.",
+  ordered: "No vendor orders yet. Tap a product to order from a vendor.",
+  available: "No green stock available right now.",
+  low: "All stock is healthy. Nothing needs restocking.",
+};
+
+function matchesInventoryFilter(item: ForecastItem, filter: StockFilter): boolean {
+  if (filter === "available") {
+    return item.alert === "GREEN";
+  }
+  if (filter === "low") {
+    return item.alert !== "GREEN";
+  }
+  return true;
+}
+
+function emptyMessage(filter: StockFilter, query: string): string {
+  const trimmed = query.trim();
+  if (trimmed) {
+    return filter === "ordered" ? `No orders match ${trimmed}.` : `No stock matches ${trimmed}.`;
+  }
+  return EMPTY_MESSAGES[filter];
+}
+
+function ProductThumb({ sku }: { sku: string }) {
+  const shelf = shelfFor(sku);
+  return (
+    <View style={styles.thumb}>
+      {shelf?.image ? (
+        <Image source={shelf.image} style={styles.thumbImage} resizeMode="cover" />
+      ) : (
+        <Text style={styles.thumbEmoji}>{shelf?.emoji ?? "📦"}</Text>
+      )}
+    </View>
+  );
+}
+
+function StockCard({
+  item,
+  delivery,
+  onPress,
+}: {
+  item: ForecastItem;
+  delivery?: RestockOrder;
+  onPress: () => void;
+}) {
+  const shelf = shelfFor(item.sku_name);
+  const best = quotesFor(item.restock_cost_per_unit)[0];
+  return (
+    <Pressable style={styles.row} onPress={onPress}>
+      <View style={styles.top}>
+        <ProductThumb sku={item.sku_name} />
+        <View style={styles.nameBlock}>
+          <Text style={styles.name}>{item.sku_name}</Text>
+          <Text style={styles.meta}>
+            {item.estimated_units_remaining} {shelf?.unit ?? "units"} left
+            {shelf ? ` · shelf ${rupee(shelf.price)}` : ""}
+          </Text>
+        </View>
+        <AlertPill alert={item.alert} />
+      </View>
+      <RunwayBar hours={item.runway_hours} alert={item.alert} />
+      <RunwayLabel hours={item.runway_hours} alert={item.alert} />
+      {delivery ? (
+        <View style={styles.delivery}>
+          <Text style={styles.deliveryText}>{arrivalLabel(delivery.deliveryDate)}</Text>
+          <Text style={styles.deliveryMeta}>
+            {delivery.units} {shelf?.unit ?? "units"} · {delivery.vendorName}
+          </Text>
+        </View>
+      ) : best ? (
+        <Text style={styles.best}>
+          Best {rupee(moneyFromPaise(best.unitPaise))} · {best.name}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function OrderCard({ order, onPress }: { order: RestockOrder; onPress: () => void }) {
+  const shelf = shelfFor(order.sku);
+  const unitLabel = shelf?.unit ?? "units";
+  const paymentNote =
+    order.paidWith === "Paytm"
+      ? "Paid with Paytm"
+      : order.paidWith === "Pay on delivery"
+      ? "Pay on delivery"
+      : "Vendor order confirmed";
+
+  return (
+    <Pressable style={styles.row} onPress={onPress}>
+      <View style={styles.top}>
+        <ProductThumb sku={order.sku} />
+        <View style={styles.nameBlock}>
+          <Text style={styles.name}>{order.sku}</Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {order.vendorName}
+          </Text>
+          <Text style={styles.meta}>
+            {order.units} {unitLabel} · {rupee(moneyFromPaise(order.unitPaise))}/{unitLabel}
+          </Text>
+        </View>
+        <View style={styles.orderRight}>
+          <Text style={styles.orderTotal}>{rupee(moneyFromPaise(order.totalPaise))}</Text>
+          <View style={styles.orderBadge}>
+            <Text style={styles.orderBadgeText}>Ordered</Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.delivery}>
+        <Text style={styles.deliveryText}>{arrivalLabel(order.deliveryDate)}</Text>
+        <Text style={styles.deliveryMeta}>{paymentNote}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 export function StockScreen({ navigation }: Props) {
   const demo = useDemo();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<StockFilter>("all");
+  const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const needle = query.trim().toLowerCase();
+
+  const deliveryBySku = useMemo(() => {
+    const map = new Map<string, RestockOrder>();
+    for (const order of demo.restocks) {
+      if (!map.has(order.sku)) {
+        map.set(order.sku, order);
+      }
+    }
+    return map;
+  }, [demo.restocks]);
+
   const items = useMemo(
-    () => demo.inventory.filter((item) => item.sku_name.toLowerCase().includes(needle)),
-    [demo.inventory, needle],
+    () =>
+      demo.inventory.filter(
+        (item) => matchesInventoryFilter(item, filter) && item.sku_name.toLowerCase().includes(needle),
+      ),
+    [demo.inventory, filter, needle],
   );
+
+  const orders = useMemo(
+    () =>
+      demo.restocks.filter(
+        (order) =>
+          !needle || order.sku.toLowerCase().includes(needle) || order.vendorName.toLowerCase().includes(needle),
+      ),
+    [demo.restocks, needle],
+  );
+
+  function selectFilter(next: StockFilter) {
+    setFilter(next);
+    listRef.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  const showingOrders = filter === "ordered";
+  const isEmpty = showingOrders ? orders.length === 0 : items.length === 0;
+
   return (
     <View style={styles.screen}>
       <View style={styles.sticky}>
         <PageTitle title="Stock" />
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search stock" />
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={showingOrders ? "Search orders" : "Search stock"}
+        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterRow}
+        >
+          {FILTERS.map((option) => {
+            const active = option.key === filter;
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => selectFilter(option.key)}
+                style={[styles.capsule, active && styles.capsuleActive]}
+              >
+                <Text style={[styles.capsuleText, active && styles.capsuleTextActive]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
-      <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      {items.length === 0 ? (
-        <Text style={styles.empty}>{needle ? `No stock matches ${query.trim()}.` : "No stock loaded yet."}</Text>
-      ) : null}
-      {items.map((item) => {
-        const shelf = shelfFor(item.sku_name);
-        const best = quotesFor(item.restock_cost_per_unit)[0];
-        const delivery = demo.restocks.find((order) => order.sku === item.sku_name);
-        return (
-          <Pressable key={item.inventory_id} style={styles.row} onPress={() => navigation.navigate("Product", { sku: item.sku_name })}>
-            <View style={styles.top}>
-              <View style={styles.thumb}>
-                {shelf?.image ? (
-                  <Image source={shelf.image} style={styles.thumbImage} resizeMode="cover" />
-                ) : (
-                  <Text style={styles.thumbEmoji}>{shelf?.emoji ?? "📦"}</Text>
-                )}
-              </View>
-              <View style={styles.nameBlock}>
-                <Text style={styles.name}>{item.sku_name}</Text>
-                <Text style={styles.meta}>
-                  {item.estimated_units_remaining} {shelf?.unit ?? "units"} left
-                  {shelf ? ` · shelf ${rupee(shelf.price)}` : ""}
-                </Text>
-              </View>
-              <AlertPill alert={item.alert} />
-            </View>
-            <RunwayBar hours={item.runway_hours} alert={item.alert} />
-            <RunwayLabel hours={item.runway_hours} alert={item.alert} />
-            {delivery ? (
-              <View style={styles.delivery}>
-                <Text style={styles.deliveryText}>{arrivalLabel(delivery.deliveryDate)}</Text>
-                <Text style={styles.deliveryMeta}>
-                  {delivery.units} {shelf?.unit ?? "units"} · {delivery.vendorName}
-                </Text>
-              </View>
-            ) : best ? (
-              <Text style={styles.best}>Best {rupee(moneyFromPaise(best.unitPaise))} · {best.name}</Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      <ScrollView
+        ref={listRef}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {isEmpty ? <Text style={styles.empty}>{emptyMessage(filter, query)}</Text> : null}
+        {showingOrders
+          ? orders.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                onPress={() => navigation.navigate("Product", { sku: order.sku })}
+              />
+            ))
+          : items.map((item) => (
+              <StockCard
+                key={item.inventory_id}
+                item={item}
+                delivery={deliveryBySku.get(item.sku_name)}
+                onPress={() => navigation.navigate("Product", { sku: item.sku_name })}
+              />
+            ))}
       </ScrollView>
     </View>
   );
@@ -87,6 +256,37 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 10,
     backgroundColor: colors.bg,
+  },
+  filterScroll: {
+    flexGrow: 0,
+    marginHorizontal: -16,
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  capsule: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: "#C5D0DC",
+  },
+  capsuleActive: {
+    backgroundColor: colors.navy,
+    borderColor: colors.navy,
+  },
+  capsuleText: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  capsuleTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "800",
   },
   list: {
     paddingHorizontal: 16,
@@ -144,6 +344,26 @@ const styles = StyleSheet.create({
     color: colors.green,
     fontSize: 13,
     fontWeight: "700",
+  },
+  orderRight: {
+    alignItems: "flex-end",
+    gap: 6,
+  },
+  orderTotal: {
+    color: colors.navy,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  orderBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: colors.greenBg,
+  },
+  orderBadgeText: {
+    color: colors.green,
+    fontSize: 12,
+    fontWeight: "800",
   },
   delivery: {
     backgroundColor: colors.greenBg,
