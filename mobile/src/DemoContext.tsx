@@ -40,7 +40,7 @@ type DemoValue = {
   requestOffer: (sku: string, purchase?: string | null) => Promise<void>;
   acceptLoan: () => Promise<void>;
   previewCampaign: (sku: string) => Promise<void>;
-  sendOffer: () => Promise<void>;
+  sendOffer: () => string | null;
 };
 
 const DemoContext = createContext<DemoValue | null>(null);
@@ -249,24 +249,26 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         if (campaign?.featured_sku === sku) {
           return;
         }
+        setPayLink(null);
+        setRecipientCount(null);
         setCampaign(await api.createCampaign(sku));
       }),
     [campaign?.featured_sku, run],
   );
 
-  const sendOffer = useCallback(
-    () =>
-      run(async () => {
-        if (!campaign) {
-          throw new Error("Preview the message before sending it");
-        }
-        const sent = await api.broadcastCampaign(campaign.campaign_id);
-        setRecipientCount(sent.recipient_count);
-        setPayLink(sent.pay_link);
-        await refresh();
-      }),
-    [campaign, refresh, run],
-  );
+  const sendOffer = useCallback((): string | null => {
+    if (!campaign) {
+      setError("Write the offer before sending it");
+      return null;
+    }
+    const text = campaign.whatsapp_broadcast_message.trim();
+    if (!text) {
+      setError("The offer message is empty");
+      return null;
+    }
+    setError(null);
+    return payLink ? `${text}\n${payLink}` : text;
+  }, [campaign, payLink]);
 
   useEffect(() => {
     const text = soundbox?.last_announcement;

@@ -5,7 +5,11 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { alertColors, cardShadow, colors, hoursLabel } from "./theme";
 
 export function ScreenScroll({ children }: { children: ReactNode }) {
-  return <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>;
+  return (
+    <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  );
 }
 
 export function SearchField({
@@ -142,6 +146,9 @@ export function SecondaryButton({
 }
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flex: 1,
+  },
   scroll: {
     padding: 16,
     paddingBottom: 32,

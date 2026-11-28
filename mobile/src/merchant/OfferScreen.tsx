@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useDemo } from "../DemoContext";
 import { colors, rupee } from "../theme";
-import { Card, ErrorNote, PageTitle, PrimaryButton, ScreenScroll } from "../ui";
+import { Card, ErrorNote, PageTitle, PrimaryButton } from "../ui";
+import { WhatsAppContacts } from "./WhatsAppContacts";
 
 export function OfferScreen() {
   const demo = useDemo();
@@ -20,8 +21,8 @@ export function OfferScreen() {
     ? "This shop can send two broadcasts in seven days. The third one is blocked."
     : null;
 
-  return (
-    <ScreenScroll>
+  const intro = (
+    <>
       <PageTitle
         title="WhatsApp offer"
         detail="The message goes out on WhatsApp with a Paytm link. The discount is accepted only when the neighbour pays in the Paytm app."
@@ -56,17 +57,14 @@ export function OfferScreen() {
           <Text style={styles.quiet}>The message appears here after you write it. Sending comes after that.</Text>
         </Card>
       )}
-      <PrimaryButton
-        label={demo.recipientCount ? `Sent to ${demo.recipientCount} neighbours` : "Send to neighbours"}
-        tone="whatsapp"
-        disabled={demo.busy || !ready}
-        onPress={() => void demo.sendOffer()}
-      />
-      <Text style={styles.quiet}>
-        {demo.recipientCount
-          ? "You can send one more time this week. A third send will be refused."
-          : "Opted-in neighbours only. The list has 120 people."}
-      </Text>
+    </>
+  );
+
+  const receipts = (
+    <>
+      {demo.recipientCount ? (
+        <Text style={styles.quiet}>You can send one more time this week. A third send will be refused.</Text>
+      ) : null}
       {demo.payLink ? (
         <Card>
           <Text style={styles.kicker}>Link in the message</Text>
@@ -92,7 +90,11 @@ export function OfferScreen() {
         )}
         {demo.soundbox?.last_announcement ? <Text style={styles.announcement}>{demo.soundbox.last_announcement}</Text> : null}
       </Card>
-    </ScreenScroll>
+    </>
+  );
+
+  return (
+    <WhatsAppContacts ready={ready} busy={demo.busy} onSend={() => demo.sendOffer()} header={intro} footer={receipts} />
   );
 }
 
