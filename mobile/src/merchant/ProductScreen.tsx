@@ -10,7 +10,7 @@ import type { MerchantStackParamList } from "../navigation";
 import type { ForecastItem } from "../types";
 import { colors, rupee } from "../theme";
 import { arrivalLabel, formattedDeliveryDate, quotesFor } from "../vendors";
-import { AlertPill, BackButton, Card, ErrorNote, PageTitle, PrimaryButton, RunwayBar, RunwayLabel, ScreenScroll, SecondaryButton } from "../ui";
+import { AlertPill, BackButton, Card, ErrorNote, PageTitle, PrimaryButton, RunwayBar, RunwayLabel, ScreenScroll } from "../ui";
 import { VendorQuotes } from "./VendorQuotes";
 
 type Props = NativeStackScreenProps<MerchantStackParamList, "Product">;
@@ -32,6 +32,9 @@ export function ProductScreen({ navigation, route }: Props) {
   const category = categoryId ? demo.categoriesFor(sku).find((entry) => entry.id === categoryId) : undefined;
   const displayName = category?.name ?? categoryName ?? sku;
   const effectiveUnitCost = item ? categoryUnitCost(item.restock_cost_per_unit, category) : null;
+  const paidWithPaytm = demo.restocks.some(
+    (order) => order.sku === sku && order.paidWith === "Paytm" && (!categoryName || order.categoryName === categoryName),
+  );
   const quotes = effectiveUnitCost ? quotesFor(effectiveUnitCost) : [];
   const best = quotes[0];
   const highest = quotes[quotes.length - 1];
@@ -195,20 +198,15 @@ export function ProductScreen({ navigation, route }: Props) {
           defaultUnits={Math.max(1, Math.round(Number(item.reorder.units)))}
         />
       ) : null}
-      <PrimaryButton
-        label="Finance this restock"
-        onPress={() => {
-          demo.chooseSku(sku);
-          navigation.navigate("MerchantTabs", { screen: "Credit" });
-        }}
-      />
-      <SecondaryButton
-        label="Feature in a WhatsApp offer"
-        onPress={() => {
-          demo.chooseSku(sku);
-          navigation.navigate("MerchantTabs", { screen: "Offer" });
-        }}
-      />
+      {paidWithPaytm ? null : (
+        <PrimaryButton
+          label="Finance this restock"
+          onPress={() => {
+            demo.chooseSku(sku);
+            navigation.navigate("MerchantTabs", { screen: "Credit" });
+          }}
+        />
+      )}
     </ScreenScroll>
   );
 }

@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -55,6 +56,7 @@ function quantityLabel(value: string, unit: string): string {
 export function HomeScreen({ navigation }: Props) {
   const demo = useDemo();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const focused = useIsFocused();
   const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   const dueToday = demo.inventory.filter((item) => item.alert === "RED");
@@ -309,85 +311,94 @@ export function HomeScreen({ navigation }: Props) {
         </View>
       </ScrollView>
 
-      <Modal visible={editingCash} transparent animationType="fade" onRequestClose={() => setEditingCash(false)}>
+      <Modal visible={editingCash} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEditingCash(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setEditingCash(false)}>
-          <Pressable style={styles.popup} onPress={() => undefined}>
-            <View style={styles.popupHead}>
-              <View style={styles.popupMark}>
-                <Ionicons name="wallet" size={20} color="#10B981" />
+          <Pressable
+            style={[styles.sheetBackdrop, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
+            onPress={() => setEditingCash(false)}
+          >
+            <Pressable style={[styles.popup, { maxHeight: Math.min(560, windowHeight - insets.top - insets.bottom - 36), flexShrink: 1 }]} onPress={() => undefined}>
+              <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.popupBody}>
+              <View style={styles.popupHead}>
+                <View style={styles.popupMark}>
+                  <Ionicons name="wallet" size={20} color="#10B981" />
+                </View>
+                <View style={styles.popupTitles}>
+                  <Text style={styles.popupTitle} numberOfLines={2}>Update Shop Cash (Galla)</Text>
+                  <Text style={styles.popupBalance} numberOfLines={1}>Current balance: {rupee(demo.cashOnHand)}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setEditingCash(false)} style={styles.popupClose}>
+                  <Ionicons name="close" size={18} color={SLATE} />
+                </Pressable>
               </View>
-              <View style={styles.popupTitles}>
-                <Text style={styles.popupTitle}>Update Shop Cash (Galla)</Text>
-                <Text style={styles.popupBalance}>Current balance: {rupee(demo.cashOnHand)}</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setEditingCash(false)} style={styles.popupClose}>
-                <Ionicons name="close" size={18} color={SLATE} />
-              </Pressable>
-            </View>
 
-            <View style={styles.modes}>
-              {(
-                [
-                  ["exact", "Set Exact"],
-                  ["add", "+ Add Cash"],
-                  ["expense", "- Expense"],
-                ] as const
-              ).map(([key, label]) => {
-                const on = cashMode === key;
-                return (
-                  <Pressable key={key} onPress={() => chooseCashMode(key)} style={[styles.mode, on && styles.modeOn]}>
-                    <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
+              <View style={styles.modes}>
+                {(
+                  [
+                    ["exact", "Set Exact"],
+                    ["add", "+ Add"],
+                    ["expense", "− Expense"],
+                  ] as const
+                ).map(([key, label]) => {
+                  const on = cashMode === key;
+                  return (
+                    <Pressable key={key} onPress={() => chooseCashMode(key)} style={[styles.mode, on && styles.modeOn]}>
+                      <Text style={[styles.modeText, on && styles.modeTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.fieldLabel}>
+                {cashMode === "exact"
+                  ? "Enter Physical Cash in Drawer (₹)"
+                  : cashMode === "add"
+                    ? "Cash to add (₹)"
+                    : "Expense to take out (₹)"}
+              </Text>
+              <View style={styles.amountBox}>
+                <Text style={styles.rupeeMark}>₹</Text>
+                <TextInput
+                  value={cashDraft}
+                  onChangeText={(value) => {
+                    setCashDraft(value.replace(/[^\d.]/g, ""));
+                    setCashError(null);
+                  }}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor="#CBD5E1"
+                  style={styles.amountInput}
+                />
+                <View style={styles.stepper}>
+                  <Pressable accessibilityLabel="Increase amount" onPress={() => nudgeCash(100)} style={styles.step}>
+                    <Ionicons name="chevron-up" size={14} color={SLATE} />
                   </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.fieldLabel}>
-              {cashMode === "exact"
-                ? "Enter Physical Cash in Drawer (₹)"
-                : cashMode === "add"
-                  ? "Cash to add (₹)"
-                  : "Expense to take out (₹)"}
-            </Text>
-            <View style={styles.amountBox}>
-              <Text style={styles.rupeeMark}>₹</Text>
-              <TextInput
-                value={cashDraft}
-                onChangeText={(value) => {
-                  setCashDraft(value.replace(/[^\d.]/g, ""));
-                  setCashError(null);
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor="#CBD5E1"
-                style={styles.amountInput}
-              />
-              <View style={styles.stepper}>
-                <Pressable accessibilityLabel="Increase amount" onPress={() => nudgeCash(100)} style={styles.step}>
-                  <Ionicons name="chevron-up" size={14} color={SLATE} />
-                </Pressable>
-                <View style={styles.stepRule} />
-                <Pressable accessibilityLabel="Decrease amount" onPress={() => nudgeCash(-100)} style={styles.step}>
-                  <Ionicons name="chevron-down" size={14} color={SLATE} />
-                </Pressable>
+                  <View style={styles.stepRule} />
+                  <Pressable accessibilityLabel="Decrease amount" onPress={() => nudgeCash(-100)} style={styles.step}>
+                    <Ionicons name="chevron-down" size={14} color={SLATE} />
+                  </Pressable>
+                </View>
               </View>
-            </View>
-            {cashError ? <Text style={styles.cashError}>{cashError}</Text> : null}
+              {cashError ? <Text style={styles.cashError}>{cashError}</Text> : null}
 
-            <View style={styles.quickRow}>
-              {[500, 1000, 2000, 5000].map((amount) => (
-                <Pressable key={amount} onPress={() => nudgeCash(amount)} style={styles.quick}>
-                  <Text style={styles.quickText}>+₹{amount.toLocaleString("en-IN")}</Text>
-                </Pressable>
-              ))}
-            </View>
+              <View style={styles.quickRow}>
+                {[500, 1000, 2000, 5000].map((amount) => (
+                  <Pressable key={amount} onPress={() => nudgeCash(amount)} style={styles.quick}>
+                    <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                      +₹{amount.toLocaleString("en-IN")}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
 
-            <Pressable onPress={saveCash} style={styles.saveCash}>
-              <Text style={styles.saveCashText}>Save Cash Balance</Text>
+              <Pressable onPress={saveCash} style={styles.saveCash}>
+                <Text style={styles.saveCashText}>Save Cash Balance</Text>
+              </Pressable>
+              </ScrollView>
             </Pressable>
           </Pressable>
-        </Pressable>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -770,18 +781,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",
     justifyContent: "center",
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
   popup: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
-    padding: 16,
-    gap: 14,
+    overflow: "hidden",
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.16,
     shadowRadius: 24,
     elevation: 8,
+  },
+  popupBody: {
+    padding: 16,
+    gap: 14,
   },
   popupHead: {
     flexDirection: "row",
@@ -798,6 +815,7 @@ const styles = StyleSheet.create({
   },
   popupTitles: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   popupTitle: {
@@ -827,9 +845,13 @@ const styles = StyleSheet.create({
   },
   mode: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 10,
     alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 10,
+    paddingHorizontal: 4,
+    minHeight: 40,
   },
   modeOn: {
     backgroundColor: NAVY,
@@ -894,14 +916,20 @@ const styles = StyleSheet.create({
   },
   quickRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
   quick: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "22%",
+    minWidth: 72,
     backgroundColor: "#F1F5F9",
     borderRadius: 12,
     alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 10,
+    paddingHorizontal: 6,
+    minHeight: 40,
   },
   quickText: {
     color: INK,

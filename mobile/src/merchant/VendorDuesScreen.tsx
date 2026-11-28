@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -45,24 +45,29 @@ function dueWhen(order: RestockOrder): string {
 export function VendorDuesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const demo = useDemo();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const dues = openVendorDues(demo.restocks);
+  const sheetMaxHeight = Math.min(windowHeight * 0.78, windowHeight - insets.top - insets.bottom - 24);
+  const listMaxHeight = Math.max(180, sheetMaxHeight - 108);
 
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={[sheet.backdrop, { paddingBottom: Math.max(insets.bottom, 14) + 16 }]}>
+      <View style={[sheet.backdrop, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={sheet.host}>
-          <View style={sheet.card}>
+          <View style={[sheet.card, { maxHeight: sheetMaxHeight }]}>
             <View style={sheet.header}>
               <View style={sheet.headerCopy}>
-                <Text style={sheet.title}>Pending Payments to Vendors</Text>
-                <Text style={sheet.subtitle}>Pay on Delivery Total: {rupee(vendorDueTotal(demo.restocks))}</Text>
+                <Text style={sheet.title} numberOfLines={2}>Pending Payments to Vendors</Text>
+                <Text style={sheet.subtitle} numberOfLines={2}>
+                  Pay on Delivery Total: {rupee(vendorDueTotal(demo.restocks))}
+                </Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close vendor dues" onPress={onClose} style={sheet.close}>
                 <Ionicons name="close" size={18} color="#FFFFFF" />
               </Pressable>
             </View>
-            <ScrollView style={sheet.list} contentContainerStyle={sheet.listContent} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: listMaxHeight }} contentContainerStyle={sheet.listContent} showsVerticalScrollIndicator={false}>
               {dues.length === 0 ? (
                 <Text style={sheet.empty}>No pay-on-delivery order is waiting. A restock paid on delivery will show up here.</Text>
               ) : (
@@ -75,17 +80,19 @@ export function VendorDuesSheet({ visible, onClose }: { visible: boolean; onClos
                         <Text style={sheet.vendor} numberOfLines={1}>
                           {order.vendorName}
                         </Text>
-                        <View style={sheet.pill}>
-                          <Text style={sheet.pillText}>Pay on Delivery</Text>
-                        </View>
-                        <Text style={sheet.amount}>{rupee(moneyFromPaise(order.totalPaise))}</Text>
+                        <Text style={sheet.amount} numberOfLines={1}>
+                          {rupee(moneyFromPaise(order.totalPaise))}
+                        </Text>
+                      </View>
+                      <View style={sheet.pill}>
+                        <Text style={sheet.pillText}>Pay on Delivery</Text>
                       </View>
                       <View style={sheet.bottom}>
                         <View style={sheet.copy}>
-                          <Text style={sheet.item}>
+                          <Text style={sheet.item} numberOfLines={2}>
                             {item} ({order.units} {unit})
                           </Text>
-                          <Text style={sheet.when}>{dueWhen(order)}</Text>
+                          <Text style={sheet.when} numberOfLines={1}>{dueWhen(order)}</Text>
                         </View>
                         <Pressable
                           accessibilityRole="button"
@@ -205,7 +212,9 @@ const sheet = StyleSheet.create({
     paddingHorizontal: 14,
   },
   host: {
-    maxHeight: "82%",
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -228,6 +237,7 @@ const sheet = StyleSheet.create({
   },
   headerCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   title: {
@@ -241,15 +251,13 @@ const sheet = StyleSheet.create({
     fontWeight: "700",
   },
   close: {
+    flexShrink: 0,
     width: 34,
     height: 34,
     borderRadius: 17,
     backgroundColor: "rgba(255,255,255,0.16)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  list: {
-    maxHeight: 420,
   },
   listContent: {
     paddingBottom: 8,
@@ -276,12 +284,14 @@ const sheet = StyleSheet.create({
     gap: 8,
   },
   vendor: {
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
     color: "#0F172A",
     fontSize: 16,
     fontWeight: "800",
   },
   pill: {
+    alignSelf: "flex-start",
     backgroundColor: "#FEF3C7",
     borderRadius: 999,
     paddingHorizontal: 8,
@@ -293,7 +303,8 @@ const sheet = StyleSheet.create({
     fontWeight: "800",
   },
   amount: {
-    marginLeft: "auto",
+    flexShrink: 0,
+    marginLeft: 8,
     color: "#0F172A",
     fontSize: 16,
     fontWeight: "800",
@@ -305,6 +316,7 @@ const sheet = StyleSheet.create({
   },
   copy: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   item: {
@@ -318,10 +330,14 @@ const sheet = StyleSheet.create({
     fontWeight: "600",
   },
   paid: {
+    flexShrink: 0,
     backgroundColor: "#00BAF2",
     borderRadius: 10,
+    minHeight: 40,
+    minWidth: 96,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
   paidText: {
     color: "#FFFFFF",

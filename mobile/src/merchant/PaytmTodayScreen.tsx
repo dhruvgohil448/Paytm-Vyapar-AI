@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -48,6 +48,9 @@ function receiptTimeLabel(iso: string): string {
 export function PaytmTodaySheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const demo = useDemo();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const sheetMaxHeight = Math.min(windowHeight * 0.78, windowHeight - insets.top - insets.bottom - 24);
+  const listMaxHeight = Math.max(160, sheetMaxHeight - 168);
   const receipts = paytmReceiptsToday([...(demo.ledger?.entries ?? []), ...demo.paytmTestReceipts]);
   const totalToday = paytmTotalToday(demo.ledger?.entries, demo.paytmTestReceipts);
   const txnWord = receipts.length === 1 ? "txn" : "txns";
@@ -60,14 +63,14 @@ export function PaytmTodaySheet({ visible, onClose }: { visible: boolean; onClos
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { paddingBottom: Math.max(insets.bottom, 14) + 16 }]}>
+      <View style={[styles.backdrop, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetHost}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { maxHeight: sheetMaxHeight }]}>
             <View style={styles.sheetHeader}>
               <View style={styles.sheetHeaderCopy}>
-                <Text style={styles.sheetTitle}>Online Payments Received Today</Text>
-                <Text style={styles.sheetSubtitle}>
+                <Text style={styles.sheetTitle} numberOfLines={2}>Online Payments Received Today</Text>
+                <Text style={styles.sheetSubtitle} numberOfLines={2}>
                   {rupee(totalToday)} across {receipts.length} Paytm QR {txnWord}
                 </Text>
               </View>
@@ -82,19 +85,19 @@ export function PaytmTodaySheet({ visible, onClose }: { visible: boolean; onClos
             </View>
 
             <View style={styles.simulateBar}>
-              <Text style={styles.simulateCopy}>Simulate a customer scanning your Paytm QR:</Text>
+              <Text style={styles.simulateCopy} numberOfLines={2}>Simulate a customer scanning your Paytm QR</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Receive a simulated Paytm QR payment"
                 onPress={demo.recordTestPaytm}
                 style={styles.receiveBtn}
               >
-                <Text style={styles.receiveBtnText}>{"+ Receive\nPayment"}</Text>
+                <Text style={styles.receiveBtnText}>+ Receive</Text>
               </Pressable>
             </View>
 
             <ScrollView
-              style={styles.listScroll}
+              style={[styles.listScroll, { maxHeight: listMaxHeight }]}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
             >
@@ -102,7 +105,7 @@ export function PaytmTodaySheet({ visible, onClose }: { visible: boolean; onClos
                 <View style={styles.emptyBox}>
                   <Text style={styles.emptyTitle}>No Paytm QR payments yet today</Text>
                   <Text style={styles.emptyBody}>
-                    Tap + Receive Payment above to simulate a customer scanning your Paytm QR.
+                    Tap + Receive above to simulate a customer scanning your Paytm QR.
                   </Text>
                 </View>
               ) : (
@@ -117,25 +120,16 @@ export function PaytmTodaySheet({ visible, onClose }: { visible: boolean; onClos
                         <Text style={styles.rupeeGlyph}>₹</Text>
                       </View>
                       <View style={styles.txnCopy}>
-                        <Text style={styles.txnName}>{entry.payer_name ?? "Paytm Customer"}</Text>
-                        <Text style={styles.txnMeta}>{subtitle}</Text>
+                        <Text style={styles.txnName} numberOfLines={1}>{entry.payer_name ?? "Paytm Customer"}</Text>
+                        <Text style={styles.txnMeta} numberOfLines={1}>{subtitle}</Text>
                       </View>
-                      <Text style={styles.txnAmount}>+{rupee(entry.gross_amount)}</Text>
+                      <Text style={styles.txnAmount} numberOfLines={1}>+{rupee(entry.gross_amount)}</Text>
                     </View>
                   );
                 })
               )}
             </ScrollView>
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss payments sheet"
-            onPress={onClose}
-            style={styles.downBtn}
-          >
-            <Ionicons name="arrow-down" size={20} color="#FFFFFF" />
-          </Pressable>
         </View>
       </View>
     </Modal>
@@ -180,10 +174,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   sheetHost: {
-    maxHeight: "80%",
     width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
   },
   sheet: {
+    maxHeight: "100%",
     flexShrink: 1,
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
@@ -205,6 +201,7 @@ const styles = StyleSheet.create({
   },
   sheetHeaderCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   sheetTitle: {
@@ -218,6 +215,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   closeBtn: {
+    flexShrink: 0,
     width: 34,
     height: 34,
     borderRadius: 17,
@@ -244,23 +242,22 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   receiveBtn: {
+    flexShrink: 0,
     backgroundColor: SHEET_CYAN,
     borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: 40,
+    paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
   },
   receiveBtnText: {
     color: SHEET_NAVY,
     fontSize: 13,
-    lineHeight: 17,
     fontWeight: "800",
-    textAlign: "center",
   },
   listScroll: {
+    flexGrow: 0,
     flexShrink: 1,
-    minHeight: 220,
   },
   listContent: {
     paddingHorizontal: 18,
@@ -311,6 +308,7 @@ const styles = StyleSheet.create({
   },
   txnCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   txnName: {
@@ -324,25 +322,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   txnAmount: {
+    flexShrink: 0,
     color: "#059669",
     fontSize: 16,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
-  },
-  downBtn: {
-    marginTop: -22,
-    alignSelf: "center",
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#1E293B",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 12,
   },
   total: {
     backgroundColor: colors.card,
