@@ -74,6 +74,20 @@ def test_sugar_forecast_is_red(client):
     assert {item["alert"] for item in items} == {"RED", "YELLOW", "GREEN"}
 
 
+def test_merchant_can_replace_a_miscounted_stock(client):
+    response = client.post(
+        "/v1/inventory/count",
+        json={"merchant_id": MERCHANT, "sku_name": SUGAR_SKU, "units": "12.50"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert Decimal(body["estimated_units_remaining"]) == Decimal("12.50")
+    assert Decimal(body["runway_hours"]) < Decimal("48")
+    radar = client.get(f"/v1/merchants/{MERCHANT}/inventory")
+    sugar = next(item for item in radar.json()["items"] if item["sku_name"] == SUGAR_SKU)
+    assert Decimal(sugar["estimated_units_remaining"]) == Decimal("12.50")
+
+
 def test_restock_adds_units_and_clears_the_red_alert(client):
     before = client.post(
         "/v1/inventory/forecast",

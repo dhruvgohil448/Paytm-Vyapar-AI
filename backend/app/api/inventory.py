@@ -4,8 +4,8 @@ from fastapi import APIRouter
 
 from app.api.deps import raise_domain, session_scope
 from app.errors import DomainError
-from app.schemas import ForecastItem, ForecastRequest, InventoryList, MerchantProfile, RestockRequest
-from app.services.forecast import forecast_sku, list_inventory, receive_stock
+from app.schemas import ForecastItem, ForecastRequest, InventoryList, MerchantProfile, RestockRequest, StockCountRequest
+from app.services.forecast import forecast_sku, list_inventory, receive_stock, set_stock
 from app.services.merchants import merchant_profile
 
 router = APIRouter(tags=["inventory"])
@@ -16,6 +16,15 @@ def post_forecast(body: ForecastRequest) -> ForecastItem:
     try:
         with session_scope() as db:
             return forecast_sku(db, body.merchant_id, body.sku_name)
+    except DomainError as exc:
+        raise_domain(exc)
+
+
+@router.post("/v1/inventory/count", response_model=ForecastItem)
+def post_count(body: StockCountRequest) -> ForecastItem:
+    try:
+        with session_scope() as db:
+            return set_stock(db, body.merchant_id, body.sku_name, body.units)
     except DomainError as exc:
         raise_domain(exc)
 

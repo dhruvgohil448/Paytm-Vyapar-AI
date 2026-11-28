@@ -1,16 +1,12 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { fetchMerchant } from "../api";
 import { shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
-import type { MerchantStackParamList } from "../navigation";
 import { alertColors, cardShadow, colors, rupee } from "../theme";
 import type { MerchantProfile } from "../types";
-import { BackButton, ErrorNote } from "../ui";
-
-type Props = NativeStackScreenProps<MerchantStackParamList, "Profile">;
+import { ErrorNote } from "../ui";
 
 function phoneLabel(value: string): string {
   const digits = value.replace(/\D/g, "");
@@ -65,7 +61,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen({ navigation }: Props) {
+export function ProfileScreen() {
   const demo = useDemo();
   const [shop, setShop] = useState<MerchantProfile | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -96,7 +92,6 @@ export function ProfileScreen({ navigation }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
-        <BackButton onPress={() => navigation.goBack()} onDark />
         {!shop && !failed ? <ActivityIndicator color={colors.paytm} /> : null}
         {shop ? (
           <View style={styles.identity}>

@@ -79,6 +79,13 @@ export function forecastSku(sku: string): Promise<ForecastItem> {
   });
 }
 
+export function setStockCount(sku: string, units: string): Promise<ForecastItem> {
+  return request("/v1/inventory/count", {
+    method: "POST",
+    body: JSON.stringify({ merchant_id: RAMESH_MERCHANT_ID, sku_name: sku, units }),
+  });
+}
+
 export function restockSku(sku: string, units: string): Promise<ForecastItem> {
   return request("/v1/inventory/restock", {
     method: "POST",

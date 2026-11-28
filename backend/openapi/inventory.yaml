@@ -37,6 +37,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/inventory/count:
+    post:
+      operationId: setStockCount
+      summary: Replace the counted units when the shelf does not match the forecast
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockCountRequest"
+      responses:
+        "200":
+          description: Forecast after the merchant sets the units on hand
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForecastItem"
+        "400":
+          description: Count was outside the allowed range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Merchant or SKU was not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Payload failed strict validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/inventory/restock:
     post:
       operationId: restockInventory
@@ -132,6 +167,20 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+    StockCountRequest:
+      type: object
+      additionalProperties: false
+      required: [merchant_id, sku_name, units]
+      properties:
+        merchant_id:
+          type: string
+          format: uuid
+        sku_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        units:
+          $ref: "#/components/schemas/Money"
     RestockRequest:
       type: object
       additionalProperties: false

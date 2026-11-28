@@ -81,8 +81,7 @@ def _project(item: InventoryItem, now: datetime, *, persist: bool) -> ForecastIt
     )
 
 
-def receive_stock(db: Session, merchant_id, sku_name: str, units: str, now: datetime | None = None) -> ForecastItem:
-    """Add delivered units and forecast again so the runway and alert move with the shelf."""
+def _sku(db: Session, merchant_id, sku_name: str) -> InventoryItem:
     merchant = db.get(Merchant, merchant_id)
     if merchant is None:
         raise DomainError(404, "Merchant not found")
@@ -93,6 +92,22 @@ def receive_stock(db: Session, merchant_id, sku_name: str, units: str, now: date
     )
     if item is None:
         raise DomainError(404, "SKU not found")
+    return item
+
+
+def set_stock(db: Session, merchant_id, sku_name: str, units: str, now: datetime | None = None) -> ForecastItem:
+    """Replace the counted units when the forecast does not match the shelf."""
+    item = _sku(db, merchant_id, sku_name)
+    counted = D(units)
+    if counted < 0 or counted > Decimal("999999.99"):
+        raise DomainError(400, "Stock count must be between 0 and 999999.99")
+    item.estimated_units_remaining = counted
+    return _project(item, now or datetime.now(timezone.utc), persist=True)
+
+
+def receive_stock(db: Session, merchant_id, sku_name: str, units: str, now: datetime | None = None) -> ForecastItem:
+    """Add delivered units and forecast again so the runway and alert move with the shelf."""
+    item = _sku(db, merchant_id, sku_name)
     added = D(units)
     if added <= 0:
         raise DomainError(400, "Restock units must be greater than zero")
@@ -101,16 +116,7 @@ def receive_stock(db: Session, merchant_id, sku_name: str, units: str, now: date
 
 
 def forecast_sku(db: Session, merchant_id, sku_name: str, now: datetime | None = None) -> ForecastItem:
-    merchant = db.get(Merchant, merchant_id)
-    if merchant is None:
-        raise DomainError(404, "Merchant not found")
-    item = (
-        db.query(InventoryItem)
-        .filter(InventoryItem.merchant_id == merchant_id, InventoryItem.sku_name == sku_name)
-        .one_or_none()
-    )
-    if item is None:
-        raise DomainError(404, "SKU not found")
+    item = _sku(db, merchant_id, sku_name)
     return _project(item, now or datetime.now(timezone.utc), persist=True)
 
 

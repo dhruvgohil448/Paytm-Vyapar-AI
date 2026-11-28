@@ -158,6 +158,7 @@ export function HomeScreen({ navigation }: Props) {
 
       <View style={styles.body}>
         <ErrorNote message={demo.error} />
+        <PrimaryButton label="Vendors" tone="navy" onPress={() => navigation.navigate("Vendors")} />
 
         {shelfRow.length > 0 ? (
           <View style={styles.section}>

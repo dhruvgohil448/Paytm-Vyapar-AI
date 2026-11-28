@@ -1,18 +1,13 @@
 import { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import type { CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
+import type { MerchantStackParamList } from "../navigation";
 import { colors } from "../theme";
 import { WHOLESALERS } from "../vendors";
-import { PageTitle, SearchField } from "../ui";
+import { BackButton, PageTitle, SearchField } from "../ui";
 
-type Props = CompositeScreenProps<
-  BottomTabScreenProps<MerchantTabParamList, "Vendors">,
-  NativeStackScreenProps<MerchantStackParamList>
->;
+type Props = NativeStackScreenProps<MerchantStackParamList, "Vendors">;
 
 /** Gradient colours paired with each vendor id for the placeholder banner. */
 const VENDOR_GRADIENTS: Record<string, [string, string]> = {
@@ -66,6 +61,7 @@ export function VendorScreen({ navigation }: Props) {
   return (
     <View style={styles.screen}>
       <View style={styles.sticky}>
+        <BackButton onPress={() => navigation.goBack()} />
         <PageTitle title="Vendors" />
         <SearchField value={query} onChangeText={setQuery} placeholder="Search vendors" />
       </View>
@@ -77,7 +73,7 @@ export function VendorScreen({ navigation }: Props) {
         <Pressable
           key={vendor.id}
           style={styles.card}
-          onPress={() => navigation.navigate("VendorProducts", { vendorId: vendor.id })}
+          onPress={() => navigation.navigate("VendorProfile", { vendorId: vendor.id })}
         >
           <VendorBanner id={vendor.id} name={vendor.name} image={vendor.image} />
           <View style={styles.cardBody}>

@@ -38,6 +38,12 @@ class RestockRequest(APIModel):
     units: str = Field(pattern=MONEY)
 
 
+class StockCountRequest(APIModel):
+    merchant_id: uuid.UUID
+    sku_name: str = Field(min_length=1, max_length=100)
+    units: str = Field(pattern=MONEY)
+
+
 class ReorderSuggestion(APIModel):
     sku_name: str
     units: str = Field(pattern=MONEY)

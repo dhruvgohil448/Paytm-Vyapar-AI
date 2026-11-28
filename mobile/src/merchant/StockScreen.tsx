@@ -238,7 +238,7 @@ export function StockScreen({ navigation }: Props) {
                 key={item.inventory_id}
                 item={item}
                 delivery={deliveryBySku.get(item.sku_name)}
-                onPress={() => navigation.navigate("Product", { sku: item.sku_name })}
+                onPress={() => navigation.navigate("Product", { sku: item.sku_name, correct: true })}
               />
             ))}
       </ScrollView>

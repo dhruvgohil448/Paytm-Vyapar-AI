@@ -34,6 +34,7 @@ type DemoValue = {
   addWatchSku: (sku: string) => void;
   setRestockIntent: (intent: RestockIntent) => void;
   placeRestock: (order: Omit<RestockOrder, "id">) => Promise<void>;
+  correctStock: (sku: string, units: string) => Promise<void>;
   confirmPaytmRestock: (order: Omit<RestockOrder, "id">) => Promise<string | null>;
   refresh: () => Promise<void>;
   chooseSku: (sku: string) => void;
@@ -159,6 +160,23 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       }
       return intent;
     });
+  }, []);
+
+  const correctStock = useCallback(async (sku: string, units: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.setStockCount(sku, units);
+      setInventory((current) => byRunway(current.map((item) => (item.sku_name === updated.sku_name ? updated : item))));
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 0) {
+        setOnline(false);
+      }
+      setError(err instanceof Error ? err.message : "Could not update stock");
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   }, []);
 
   const placeRestock = useCallback(async (order: Omit<RestockOrder, "id">) => {
@@ -308,6 +326,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       addWatchSku,
       setRestockIntent,
       placeRestock,
+      correctStock,
       confirmPaytmRestock,
       refresh,
       chooseSku,
@@ -337,6 +356,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       addWatchSku,
       setRestockIntent,
       placeRestock,
+      correctStock,
       confirmPaytmRestock,
       refresh,
       chooseSku,

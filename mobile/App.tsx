@@ -13,6 +13,7 @@ import { OfferScreen } from "./src/merchant/OfferScreen";
 import { ProductScreen } from "./src/merchant/ProductScreen";
 import { StockScreen } from "./src/merchant/StockScreen";
 import { VendorScreen } from "./src/merchant/VendorScreen";
+import { VendorProfileScreen } from "./src/merchant/VendorProfileScreen";
 import { VendorProductsScreen } from "./src/merchant/VendorProductsScreen";
 import { ProfileScreen } from "./src/merchant/ProfileScreen";
 import { navigationRef, type MerchantStackParamList, type MerchantTabParamList } from "./src/navigation";
@@ -39,8 +40,9 @@ function MerchantNavigator() {
     <MerchantStack.Navigator screenOptions={{ headerShown: false }}>
       <MerchantStack.Screen name="MerchantTabs" component={MerchantTabScreen} />
       <MerchantStack.Screen name="Product" component={ProductScreen} />
+      <MerchantStack.Screen name="Vendors" component={VendorScreen} />
+      <MerchantStack.Screen name="VendorProfile" component={VendorProfileScreen} />
       <MerchantStack.Screen name="VendorProducts" component={VendorProductsScreen} />
-      <MerchantStack.Screen name="Profile" component={ProfileScreen} />
     </MerchantStack.Navigator>
   );
 }
@@ -50,9 +52,9 @@ function MerchantTabScreen() {
     <MerchantTabs.Navigator screenOptions={tabOptions}>
       <MerchantTabs.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: icon("home") }} />
       <MerchantTabs.Screen name="Stock" component={StockScreen} options={{ tabBarIcon: icon("cube") }} />
-      <MerchantTabs.Screen name="Vendors" component={VendorScreen} options={{ tabBarIcon: icon("storefront") }} />
       <MerchantTabs.Screen name="Credit" component={CreditScreen} options={{ tabBarIcon: icon("card") }} />
       <MerchantTabs.Screen name="Offer" component={OfferScreen} options={{ tabBarIcon: icon("megaphone") }} />
+      <MerchantTabs.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: icon("person") }} />
     </MerchantTabs.Navigator>
   );
 }

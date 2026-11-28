@@ -3,26 +3,17 @@ import { createNavigationContainerRef, type NavigatorScreenParams } from "@react
 export type MerchantTabParamList = {
   Home: undefined;
   Stock: undefined;
-  Vendors: undefined;
   Credit: undefined;
   Offer: undefined;
+  Profile: undefined;
 };
 
 export type MerchantStackParamList = {
   MerchantTabs: NavigatorScreenParams<MerchantTabParamList> | undefined;
-  Product: { sku: string };
+  Product: { sku: string; correct?: boolean };
+  Vendors: undefined;
+  VendorProfile: { vendorId: string };
   VendorProducts: { vendorId: string };
-  Profile: undefined;
 };
 
 export const navigationRef = createNavigationContainerRef<MerchantStackParamList>();
-
-export function openShopProfile(): void {
-  if (!navigationRef.isReady()) {
-    return;
-  }
-  if (navigationRef.getCurrentRoute()?.name === "Profile") {
-    return;
-  }
-  navigationRef.navigate("Profile");
-}
