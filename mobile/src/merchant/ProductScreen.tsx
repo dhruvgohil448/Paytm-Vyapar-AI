@@ -1,13 +1,15 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { forecastSku } from "../api";
-import { shelfFor } from "../catalog";
+import { categoryUnitCost, moneyFromPaise, shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import type { ForecastItem } from "../types";
 import { colors, rupee } from "../theme";
+import { arrivalLabel, formattedDeliveryDate, quotesFor } from "../vendors";
 import { AlertPill, BackButton, Card, ErrorNote, PageTitle, PrimaryButton, RunwayBar, RunwayLabel, ScreenScroll, SecondaryButton } from "../ui";
 import { VendorQuotes } from "./VendorQuotes";
 
@@ -15,7 +17,7 @@ type Props = NativeStackScreenProps<MerchantStackParamList, "Product">;
 
 export function ProductScreen({ navigation, route }: Props) {
   const demo = useDemo();
-  const sku = route.params.sku;
+  const { sku, categoryId, categoryName } = route.params;
   const canCorrect = route.params.correct === true;
   const cached = demo.inventory.find((item) => item.sku_name === sku) ?? null;
   const [item, setItem] = useState<ForecastItem | null>(cached);
@@ -27,6 +29,19 @@ export function ProductScreen({ navigation, route }: Props) {
   const savedRef = useRef(false);
   const shelf = shelfFor(sku);
   const unit = shelf?.unit ?? "units";
+  const category = categoryId ? demo.categoriesFor(sku).find((entry) => entry.id === categoryId) : undefined;
+  const displayName = category?.name ?? categoryName ?? sku;
+  const effectiveUnitCost = item ? categoryUnitCost(item.restock_cost_per_unit, category) : null;
+  const quotes = effectiveUnitCost ? quotesFor(effectiveUnitCost) : [];
+  const best = quotes[0];
+  const highest = quotes[quotes.length - 1];
+  const savingsPaise = best && highest ? highest.unitPaise - best.unitPaise : 0;
+
+  const titleDetail = category || categoryName
+    ? [sku, category?.detail, shelf ? `Sells at ${rupee(shelf.price)}/${shelf.unit}` : null].filter(Boolean).join(" · ")
+    : shelf
+    ? `Sells at ${rupee(shelf.price)} per ${shelf.unit}`
+    : undefined;
 
   useEffect(() => {
     let alive = true;
@@ -92,11 +107,42 @@ export function ProductScreen({ navigation, route }: Props) {
     <ScreenScroll>
       <BackButton onPress={() => navigation.goBack()} />
       <View style={styles.heading}>
-        <PageTitle title={sku} detail={shelf ? `Sells at ${rupee(shelf.price)} per ${shelf.unit}` : undefined} />
+        <PageTitle title={displayName} detail={titleDetail} />
         {item ? <AlertPill alert={item.alert} /> : null}
       </View>
       <ErrorNote message={failed ?? demo.error} />
       {!item ? <ActivityIndicator color={colors.paytm} /> : null}
+      {item && best ? (
+        <View style={styles.bestCard}>
+          <View style={styles.bestTop}>
+            <View style={styles.bestCopy}>
+              <Text style={styles.bestKicker}>Best vendor</Text>
+              <Text style={styles.bestVendor}>{best.name}</Text>
+              <Text style={styles.bestArea}>{best.area}</Text>
+            </View>
+            <View style={styles.bestPriceWrap}>
+              <Text style={styles.bestPrice}>{rupee(moneyFromPaise(best.unitPaise))}</Text>
+              <Text style={styles.bestUnit}>per {unit}</Text>
+            </View>
+          </View>
+          <View style={styles.deliveryBanner}>
+            <Ionicons name="time-outline" size={18} color={colors.green} />
+            <View style={styles.deliveryBannerCopy}>
+              <Text style={styles.deliveryWhen}>
+                {arrivalLabel(best.deliveryDate)} · {formattedDeliveryDate(best.deliveryDate)}
+              </Text>
+              <Text style={styles.deliveryHint}>
+                Order today to receive delivery in {best.deliveryDays === 1 ? "1 day" : `${best.deliveryDays} days`}
+              </Text>
+            </View>
+          </View>
+          {savingsPaise > 0 ? (
+            <Text style={styles.bestSavings}>
+              Lowest price across {quotes.length} vendors · saves {rupee(moneyFromPaise(savingsPaise))}/{unit} vs highest quote
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {item ? (
         <Card>
           <RunwayLabel hours={item.runway_hours} alert={item.alert} />
@@ -106,9 +152,15 @@ export function ProductScreen({ navigation, route }: Props) {
           </Text>
           <Text style={styles.line}>Selling about {item.effective_burn_rate_units_per_day} units a day</Text>
           <Text style={styles.line}>Demand: {item.demand_factors.join(", ")}</Text>
-          <Text style={styles.line}>Restock price {rupee(item.restock_cost_per_unit)} each</Text>
+          <Text style={styles.line}>Restock price {rupee(effectiveUnitCost ?? item.restock_cost_per_unit)} each</Text>
           <Text style={styles.reorder}>
-            One week needs {item.reorder.units} units, about {rupee(item.reorder.cost)}.
+            One week needs {item.reorder.units} units, about{" "}
+            {rupee(
+              effectiveUnitCost && effectiveUnitCost !== item.restock_cost_per_unit
+                ? (Number(item.reorder.units) * Number(effectiveUnitCost)).toFixed(2)
+                : item.reorder.cost,
+            )}
+            .
           </Text>
         </Card>
       ) : null}
@@ -135,8 +187,11 @@ export function ProductScreen({ navigation, route }: Props) {
       ) : null}
       {item ? (
         <VendorQuotes
+          key={`${sku}-${categoryId ?? "base"}`}
           sku={sku}
-          unitCost={item.restock_cost_per_unit}
+          categoryId={category?.id ?? categoryId}
+          categoryName={category?.name ?? categoryName}
+          unitCost={effectiveUnitCost ?? item.restock_cost_per_unit}
           defaultUnits={Math.max(1, Math.round(Number(item.reorder.units)))}
         />
       ) : null}
@@ -201,5 +256,81 @@ const styles = StyleSheet.create({
     color: colors.green,
     fontSize: 14,
     fontWeight: "700",
+  },
+  bestCard: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: colors.paytm,
+  },
+  bestTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  bestCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  bestKicker: {
+    color: colors.paytmDark,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
+  bestVendor: {
+    color: colors.ink,
+    fontSize: 20,
+    fontWeight: "800",
+  },
+  bestArea: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  bestPriceWrap: {
+    alignItems: "flex-end",
+  },
+  bestPrice: {
+    color: colors.navy,
+    fontSize: 24,
+    fontWeight: "900",
+  },
+  bestUnit: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  deliveryBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.greenBg,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  deliveryBannerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  deliveryWhen: {
+    color: colors.green,
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  deliveryHint: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  bestSavings: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "600",
   },
 });

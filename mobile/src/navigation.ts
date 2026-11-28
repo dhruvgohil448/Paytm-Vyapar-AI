@@ -10,10 +10,13 @@ export type MerchantTabParamList = {
 
 export type MerchantStackParamList = {
   MerchantTabs: NavigatorScreenParams<MerchantTabParamList> | undefined;
-  Product: { sku: string; correct?: boolean };
+  ProductCategories: { sku: string; correct?: boolean };
+  Product: { sku: string; categoryId?: string; categoryName?: string; correct?: boolean };
   Vendors: undefined;
   VendorProfile: { vendorId: string };
   VendorProducts: { vendorId: string };
+  InsurancePlans: undefined;
+  InsurancePlan: { planId: string };
 };
 
 export const navigationRef = createNavigationContainerRef<MerchantStackParamList>();

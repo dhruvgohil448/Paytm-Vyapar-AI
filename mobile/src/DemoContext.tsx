@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import * as api from "./api";
 import { ApiError } from "./api";
+import { initialCategoriesMap, type ProductCategory } from "./catalog";
 import { playSoundboxClip } from "./sound";
 import type { Campaign, CreditOffer, ForecastItem, Ledger, SoundboxState } from "./types";
 import { nextDeliveryDate, type RestockOrder } from "./vendors";
@@ -30,6 +31,8 @@ type DemoValue = {
   watchSkus: string[];
   restocks: RestockOrder[];
   restockIntent: RestockIntent | null;
+  categoriesFor: (sku: string) => ProductCategory[];
+  addCategory: (sku: string, input: { name: string; detail?: string; customCost?: string }) => ProductCategory;
   connect: () => Promise<void>;
   addWatchSku: (sku: string) => void;
   setRestockIntent: (intent: RestockIntent) => void;
@@ -67,6 +70,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [watchSkus, setWatchSkus] = useState<string[]>([]);
   const [restocks, setRestocks] = useState<RestockOrder[]>([]);
   const [restockIntent, setRestockIntentState] = useState<RestockIntent | null>(null);
+  const [categoriesBySku, setCategoriesBySku] = useState<Record<string, ProductCategory[]>>(() => initialCategoriesMap());
   const offerRef = useRef<CreditOffer | null>(null);
   const heardAnnouncement = useRef<string | null>(null);
   offerRef.current = offer;
@@ -146,6 +150,33 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const addWatchSku = useCallback((sku: string) => {
     setWatchSkus((current) => (current.includes(sku) ? current : [...current, sku]));
   }, []);
+
+  const categoriesFor = useCallback(
+    (sku: string): ProductCategory[] => categoriesBySku[sku] ?? [],
+    [categoriesBySku],
+  );
+
+  const addCategory = useCallback(
+    (sku: string, input: { name: string; detail?: string; customCost?: string }): ProductCategory => {
+      const slug = input.name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+      const created: ProductCategory = {
+        id: `${slug || "cat"}-${Date.now()}`,
+        name: input.name.trim(),
+        ...(input.detail ? { detail: input.detail } : {}),
+        ...(input.customCost ? { customCost: input.customCost } : { priceFactor: 1 }),
+      };
+      setCategoriesBySku((current) => ({
+        ...current,
+        [sku]: [created, ...(current[sku] ?? [])],
+      }));
+      return created;
+    },
+    [],
+  );
 
   const setRestockIntent = useCallback((intent: RestockIntent) => {
     setRestockIntentState((current) => {
@@ -322,6 +353,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       watchSkus,
       restocks,
       restockIntent,
+      categoriesFor,
+      addCategory,
       connect,
       addWatchSku,
       setRestockIntent,
@@ -352,6 +385,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       watchSkus,
       restocks,
       restockIntent,
+      categoriesFor,
+      addCategory,
       connect,
       addWatchSku,
       setRestockIntent,

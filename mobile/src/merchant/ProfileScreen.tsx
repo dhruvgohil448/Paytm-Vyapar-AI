@@ -1,12 +1,21 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
+import type { CompositeScreenProps } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { fetchMerchant } from "../api";
 import { shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
+import type { MerchantStackParamList, MerchantTabParamList } from "../navigation";
 import { alertColors, cardShadow, colors, rupee } from "../theme";
 import type { MerchantProfile } from "../types";
-import { ErrorNote } from "../ui";
+import { ErrorNote, PrimaryButton } from "../ui";
+
+type Props = CompositeScreenProps<
+  BottomTabScreenProps<MerchantTabParamList, "Profile">,
+  NativeStackScreenProps<MerchantStackParamList>
+>;
 
 function phoneLabel(value: string): string {
   const digits = value.replace(/\D/g, "");
@@ -61,7 +70,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProfileScreen() {
+export function ProfileScreen({ navigation }: Props) {
   const demo = useDemo();
   const [shop, setShop] = useState<MerchantProfile | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -141,6 +150,20 @@ export function ProfileScreen() {
             <Row label="Sales, 30 days" value={rupee(shop.recent_gmv_30d)} />
             <Row label="Loan" value={loanLabel(demo.offer?.status, demo.offer?.outstanding_balance)} />
             <Row label="Soundbox" value={`${soundbox} · ${speaker}`} />
+          </View>
+        ) : null}
+
+        {shop ? (
+          <View style={[styles.panel, styles.insurancePanel, cardShadow]}>
+            <Text style={styles.panelTitle}>Shop insurance</Text>
+            <Text style={styles.insuranceCopy}>
+              Cover the shelf if there is a fire, a flood, or a broken shutter. Health Saathi also helps if you need a doctor, or if the shop must stay shut.
+            </Text>
+            <View style={styles.insuranceFacts}>
+              <Text style={styles.insuranceFact}>From ₹35 a month for Health Saathi</Text>
+              <Text style={styles.insuranceFact}>Shop cover from ₹5,000 a year, claim up to ₹5 lakh</Text>
+            </View>
+            <PrimaryButton label="See Paytm plans" onPress={() => navigation.navigate("InsurancePlans")} />
           </View>
         ) : null}
 
@@ -286,6 +309,24 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "800",
     marginBottom: 6,
+  },
+  insurancePanel: {
+    paddingBottom: 14,
+    gap: 10,
+  },
+  insuranceCopy: {
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "600",
+  },
+  insuranceFacts: {
+    gap: 4,
+  },
+  insuranceFact: {
+    color: colors.muted,
+    fontSize: 14,
+    fontWeight: "700",
   },
   row: {
     flexDirection: "row",

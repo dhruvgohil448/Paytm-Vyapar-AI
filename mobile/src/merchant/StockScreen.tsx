@@ -66,10 +66,12 @@ function ProductThumb({ sku }: { sku: string }) {
 
 function StockCard({
   item,
+  categoryCount,
   delivery,
   onPress,
 }: {
   item: ForecastItem;
+  categoryCount: number;
   delivery?: RestockOrder;
   onPress: () => void;
 }) {
@@ -84,6 +86,7 @@ function StockCard({
           <Text style={styles.meta}>
             {item.estimated_units_remaining} {shelf?.unit ?? "units"} left
             {shelf ? ` · shelf ${rupee(shelf.price)}` : ""}
+            {categoryCount > 0 ? ` · ${categoryCount} ${categoryCount === 1 ? "category" : "categories"}` : ""}
           </Text>
         </View>
         <AlertPill alert={item.alert} />
@@ -121,9 +124,9 @@ function OrderCard({ order, onPress }: { order: RestockOrder; onPress: () => voi
       <View style={styles.top}>
         <ProductThumb sku={order.sku} />
         <View style={styles.nameBlock}>
-          <Text style={styles.name}>{order.sku}</Text>
+          <Text style={styles.name}>{order.categoryName ?? order.sku}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {order.vendorName}
+            {order.categoryName ? `${order.sku} · ${order.vendorName}` : order.vendorName}
           </Text>
           <Text style={styles.meta}>
             {order.units} {unitLabel} · {rupee(moneyFromPaise(order.unitPaise))}/{unitLabel}
@@ -173,7 +176,10 @@ export function StockScreen({ navigation }: Props) {
     () =>
       demo.restocks.filter(
         (order) =>
-          !needle || order.sku.toLowerCase().includes(needle) || order.vendorName.toLowerCase().includes(needle),
+          !needle ||
+          order.sku.toLowerCase().includes(needle) ||
+          order.vendorName.toLowerCase().includes(needle) ||
+          (order.categoryName?.toLowerCase().includes(needle) ?? false),
       ),
     [demo.restocks, needle],
   );
@@ -230,15 +236,22 @@ export function StockScreen({ navigation }: Props) {
               <OrderCard
                 key={order.id}
                 order={order}
-                onPress={() => navigation.navigate("Product", { sku: order.sku })}
+                onPress={() =>
+                  navigation.navigate("Product", {
+                    sku: order.sku,
+                    categoryId: order.categoryId,
+                    categoryName: order.categoryName,
+                  })
+                }
               />
             ))
           : items.map((item) => (
               <StockCard
                 key={item.inventory_id}
                 item={item}
+                categoryCount={demo.categoriesFor(item.sku_name).length}
                 delivery={deliveryBySku.get(item.sku_name)}
-                onPress={() => navigation.navigate("Product", { sku: item.sku_name, correct: true })}
+                onPress={() => navigation.navigate("ProductCategories", { sku: item.sku_name, correct: true })}
               />
             ))}
       </ScrollView>

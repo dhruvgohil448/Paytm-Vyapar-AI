@@ -10,11 +10,14 @@ import { DemoProvider, useDemo } from "./src/DemoContext";
 import { CreditScreen } from "./src/merchant/CreditScreen";
 import { HomeScreen } from "./src/merchant/HomeScreen";
 import { OfferScreen } from "./src/merchant/OfferScreen";
+import { ProductCategoriesScreen } from "./src/merchant/ProductCategoriesScreen";
 import { ProductScreen } from "./src/merchant/ProductScreen";
 import { StockScreen } from "./src/merchant/StockScreen";
 import { VendorScreen } from "./src/merchant/VendorScreen";
 import { VendorProfileScreen } from "./src/merchant/VendorProfileScreen";
 import { VendorProductsScreen } from "./src/merchant/VendorProductsScreen";
+import { InsurancePlanScreen } from "./src/merchant/InsurancePlanScreen";
+import { InsurancePlansScreen } from "./src/merchant/InsurancePlansScreen";
 import { ProfileScreen } from "./src/merchant/ProfileScreen";
 import { navigationRef, type MerchantStackParamList, type MerchantTabParamList } from "./src/navigation";
 import { Shell } from "./src/Shell";
@@ -39,10 +42,13 @@ function MerchantNavigator() {
   return (
     <MerchantStack.Navigator screenOptions={{ headerShown: false }}>
       <MerchantStack.Screen name="MerchantTabs" component={MerchantTabScreen} />
+      <MerchantStack.Screen name="ProductCategories" component={ProductCategoriesScreen} />
       <MerchantStack.Screen name="Product" component={ProductScreen} />
       <MerchantStack.Screen name="Vendors" component={VendorScreen} />
       <MerchantStack.Screen name="VendorProfile" component={VendorProfileScreen} />
       <MerchantStack.Screen name="VendorProducts" component={VendorProductsScreen} />
+      <MerchantStack.Screen name="InsurancePlans" component={InsurancePlansScreen} />
+      <MerchantStack.Screen name="InsurancePlan" component={InsurancePlanScreen} />
     </MerchantStack.Navigator>
   );
 }

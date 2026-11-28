@@ -11,10 +11,14 @@ type Stage = "choose" | "pay" | "done";
 
 export function VendorQuotes({
   sku,
+  categoryId,
+  categoryName,
   unitCost,
   defaultUnits,
 }: {
   sku: string;
+  categoryId?: string;
+  categoryName?: string;
   unitCost: string;
   defaultUnits: number;
 }) {
@@ -24,8 +28,11 @@ export function VendorQuotes({
   const [stage, setStage] = useState<Stage>("choose");
   const [note, setNote] = useState<string | null>(null);
   const selected = quotes.find((quote) => quote.id === vendorId) ?? quotes[0];
-  const placed = demo.restocks.find((order) => order.sku === sku);
+  const placed = demo.restocks.find(
+    (order) => order.sku === sku && (!categoryName || order.categoryName === categoryName),
+  );
   const unitLabel = shelfFor(sku)?.unit ?? "units";
+  const itemLabel = categoryName ?? sku;
   const [units, setUnits] = useState(() => Math.max(1, defaultUnits));
   const [funded, setFunded] = useState<string | null>(null);
   const [paidWith, setPaidWith] = useState<string | null>(null);
@@ -59,11 +66,13 @@ export function VendorQuotes({
   function orderDraft(payment: "Paytm" | "Pay on delivery") {
     return {
       sku,
+      ...(categoryId ? { categoryId } : {}),
+      ...(categoryName ? { categoryName } : {}),
       vendorName: selected.name,
       units,
       unitPaise: selected.unitPaise,
       totalPaise: total,
-      deliveryDate: nextDeliveryDate(),
+      deliveryDate: selected.deliveryDate || nextDeliveryDate(),
       paidWith: payment,
     };
   }
@@ -94,7 +103,7 @@ export function VendorQuotes({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.heading}>10 vendors selling {sku}</Text>
+      <Text style={styles.heading}>10 vendors selling {itemLabel}</Text>
       <Text style={styles.detail}>Set the quantity, pick a seller, then restock. The lowest price is marked Best.</Text>
       {stage !== "done" ? (
         <QuantityField units={units} unitLabel={unitLabel} unitPrice={rupee(moneyFromPaise(selected.unitPaise))} onChange={changeUnits} />
@@ -116,7 +125,9 @@ export function VendorQuotes({
                 <Text style={styles.name}>{quote.name}</Text>
                 {quote.best ? <Text style={styles.best}>Best</Text> : null}
               </View>
-              <Text style={styles.meta}>{quote.area}</Text>
+              <Text style={styles.meta}>
+                {quote.area} · {arrivalLabel(quote.deliveryDate)}
+              </Text>
             </View>
             <Text style={styles.price}>{rupee(moneyFromPaise(quote.unitPaise))}</Text>
           </Pressable>
@@ -132,7 +143,7 @@ export function VendorQuotes({
           <Text style={styles.kicker}>Order total</Text>
           <Text style={styles.grand}>{rupee(moneyFromPaise(total))}</Text>
           <Text style={styles.meta}>
-            {units} {unitLabel} of {sku} from {selected.name}
+            {units} {unitLabel} of {itemLabel} from {selected.name} · {arrivalLabel(selected.deliveryDate)}
           </Text>
           <Text style={styles.kicker}>Payment</Text>
           <SecondaryButton label="Pay on delivery" onPress={confirmOnDelivery} disabled={demo.busy} />

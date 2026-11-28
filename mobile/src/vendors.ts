@@ -5,22 +5,23 @@ export type Wholesaler = {
   name: string;
   area: string;
   factor: number;
+  deliveryDays: number;
   /** Shop photo — undefined when image has not been generated yet. */
   image?: ReturnType<typeof require>;
 };
 
 /** Demo wholesalers. Prices are a factor of the shop's restock cost from the API. */
 export const WHOLESALERS: Wholesaler[] = [
-  { id: "dadar",        name: "Dadar Super Stockist",  area: "Dadar",           factor: 0.86, image: require("../assets/shops/dadar.jpg") },
-  { id: "masjid",      name: "Masjid Bunder Grains",  area: "Masjid Bunder",   factor: 0.91, image: require("../assets/shops/masjid.jpg") },
-  { id: "crawford",    name: "Crawford Wholesale",     area: "Crawford Market", factor: 0.94, image: require("../assets/shops/crawford.jpg") },
-  { id: "lalbaug",     name: "Lalbaug Oil Depot",      area: "Lalbaug",         factor: 0.97, image: require("../assets/shops/lalbaug.jpg") },
-  { id: "parel",       name: "Parel Kirana Mandi",     area: "Parel",           factor: 1,    image: require("../assets/shops/parel.jpg") },
-  { id: "grant",       name: "Grant Road Traders",     area: "Grant Road",      factor: 1.03, image: require("../assets/shops/grant.jpg") },
-  { id: "byculla",     name: "Byculla Supply",         area: "Byculla",         factor: 1.06, image: require("../assets/shops/byculla.jpg") },
-  { id: "worli",       name: "Worli Dry Goods",        area: "Worli",           factor: 1.09, image: require("../assets/shops/worli.jpg") },
-  { id: "elphinstone", name: "Elphinstone Depot",      area: "Elphinstone",     factor: 1.12, image: require("../assets/shops/elphinstone.jpg") },
-  { id: "sewri",       name: "Sewri Staples",          area: "Sewri",           factor: 1.16, image: require("../assets/shops/sewri.jpg") },
+  { id: "dadar",        name: "Dadar Super Stockist",  area: "Dadar",           factor: 0.86, deliveryDays: 1, image: require("../assets/shops/dadar.jpg") },
+  { id: "masjid",      name: "Masjid Bunder Grains",  area: "Masjid Bunder",   factor: 0.91, deliveryDays: 2, image: require("../assets/shops/masjid.jpg") },
+  { id: "crawford",    name: "Crawford Wholesale",     area: "Crawford Market", factor: 0.94, deliveryDays: 2, image: require("../assets/shops/crawford.jpg") },
+  { id: "lalbaug",     name: "Lalbaug Oil Depot",      area: "Lalbaug",         factor: 0.97, deliveryDays: 1, image: require("../assets/shops/lalbaug.jpg") },
+  { id: "parel",       name: "Parel Kirana Mandi",     area: "Parel",           factor: 1,    deliveryDays: 1, image: require("../assets/shops/parel.jpg") },
+  { id: "grant",       name: "Grant Road Traders",     area: "Grant Road",      factor: 1.03, deliveryDays: 2, image: require("../assets/shops/grant.jpg") },
+  { id: "byculla",     name: "Byculla Supply",         area: "Byculla",         factor: 1.06, deliveryDays: 2, image: require("../assets/shops/byculla.jpg") },
+  { id: "worli",       name: "Worli Dry Goods",        area: "Worli",           factor: 1.09, deliveryDays: 1, image: require("../assets/shops/worli.jpg") },
+  { id: "elphinstone", name: "Elphinstone Depot",      area: "Elphinstone",     factor: 1.12, deliveryDays: 1, image: require("../assets/shops/elphinstone.jpg") },
+  { id: "sewri",       name: "Sewri Staples",          area: "Sewri",           factor: 1.16, deliveryDays: 2, image: require("../assets/shops/sewri.jpg") },
 ];
 
 export type VendorQuote = {
@@ -28,12 +29,16 @@ export type VendorQuote = {
   name: string;
   area: string;
   unitPaise: number;
+  deliveryDays: number;
+  deliveryDate: string;
   best: boolean;
 };
 
 export type RestockOrder = {
   id: string;
   sku: string;
+  categoryId?: string;
+  categoryName?: string;
   vendorName: string;
   units: number;
   unitPaise: number;
@@ -52,6 +57,12 @@ function localDate(offsetDays: number): string {
 
 export function nextDeliveryDate(): string {
   return localDate(1);
+}
+
+export function formattedDeliveryDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const when = new Date(year, month - 1, day);
+  return when.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
 export function arrivalLabel(iso: string): string {
@@ -75,6 +86,8 @@ export function quotesFor(unitCost: string): VendorQuote[] {
     name: vendor.name,
     area: vendor.area,
     unitPaise: Math.max(100, Math.round(base * vendor.factor)),
+    deliveryDays: vendor.deliveryDays,
+    deliveryDate: localDate(vendor.deliveryDays),
     best: false,
   }));
   rows.sort((left, right) => left.unitPaise - right.unitPaise);
