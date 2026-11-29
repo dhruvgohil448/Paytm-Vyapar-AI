@@ -54,7 +54,7 @@ def generate_copy(
         }
     ).encode()
     request = urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
         f"?key={api_key}",
         data=body,
         headers={"Content-Type": "application/json"},

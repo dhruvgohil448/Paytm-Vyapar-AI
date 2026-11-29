@@ -1,4 +1,5 @@
 import { API_BASE, RAMESH_DEVICE_ID, RAMESH_MERCHANT_ID } from "./config";
+import { File } from "expo-file-system";
 import type {
   BroadcastResult,
   Campaign,
@@ -200,4 +201,30 @@ export function postRepayment(loanId: string, grossAmount: string): Promise<unkn
       payment_reference: `app-${Date.now()}`,
     }),
   });
+}
+
+export async function transcribeSpeech(uri: string): Promise<string> {
+  const audio = await new File(uri).base64();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/v1/assistant/transcribe`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ audio, mime: "audio/mp4" }),
+    });
+  } catch {
+    throw new ApiError(0, `Cannot reach the API at ${API_BASE}`);
+  }
+  const text = await response.text();
+  let payload: { text?: string; detail?: string } | null = null;
+  try {
+    payload = text ? (JSON.parse(text) as { text?: string; detail?: string }) : null;
+  } catch {
+    throw new ApiError(response.status, "The server could not read the recording");
+  }
+  if (!response.ok) {
+    const detail = typeof payload?.detail === "string" ? payload.detail : `Request failed (${response.status})`;
+    throw new ApiError(response.status, detail);
+  }
+  return payload?.text?.trim() ?? "";
 }

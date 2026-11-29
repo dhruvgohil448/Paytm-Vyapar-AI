@@ -11,7 +11,8 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "NSMicrophoneUsageDescription": "Paytm Vyapar AI uses the microphone so you can speak to Sahayak."
       }
     },
     "android": {
@@ -28,7 +29,12 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Paytm Vyapar AI uses the microphone so you can speak to Sahayak."
+        }
+      ],
       [
         "expo-contacts",
         {

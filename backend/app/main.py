@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from app.api import inventory, nbfc, payments, whatsapp
+from app.api import assistant, inventory, nbfc, payments, whatsapp
 from app.redis_client import redis_client
 
 SPEC_DIR = Path(__file__).resolve().parents[1] / "openapi"
@@ -39,6 +39,7 @@ app.include_router(inventory.router)
 app.include_router(whatsapp.router)
 app.include_router(nbfc.router)
 app.include_router(payments.router)
+app.include_router(assistant.router)
 
 
 @app.get("/health")

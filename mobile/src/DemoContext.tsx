@@ -59,7 +59,7 @@ type DemoValue = {
   settleUdhar: (billId: string) => void;
   addUdhar: (input: { name: string; phone: string; item: string; amount: string }) => void;
   paytmTestReceipts: LedgerEntry[];
-  recordTestPaytm: () => void;
+  recordTestPaytm: () => { payer: string; channel: string; amount: number };
   categoriesFor: (sku: string) => ProductCategory[];
   addCategory: (sku: string, input: { name: string; detail?: string; customCost?: string }) => ProductCategory;
   addStockItem: (input: {
@@ -360,6 +360,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     };
     setPaytmTestReceipts((current) => [entry, ...current]);
     setBankBalance((current) => (Number(current) + gross).toFixed(2));
+    return { payer: sample.payer, channel: sample.channel, amount: gross };
   }, []);
 
   const addStockItem = useCallback(

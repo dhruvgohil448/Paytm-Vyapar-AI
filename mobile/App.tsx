@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { AssistantDock } from "./src/assistant/AssistantDock";
 import { ConnectionScreen } from "./src/ConnectionScreen";
 import { DemoProvider, useDemo } from "./src/DemoContext";
 import { AddStockScreen } from "./src/merchant/AddStockScreen";
@@ -96,9 +97,12 @@ function Shop() {
     return <ConnectionScreen />;
   }
   return (
-    <Shell>
-      <MerchantNavigator />
-    </Shell>
+    <View style={{ flex: 1 }}>
+      <Shell>
+        <MerchantNavigator />
+      </Shell>
+      <AssistantDock />
+    </View>
   );
 }
 
