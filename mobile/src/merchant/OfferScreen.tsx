@@ -1,10 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
-import { Contact, ContactField, ContactsSortOrder, getPermissionsAsync, requestPermissionsAsync } from "expo-contacts";
+import { Contact, ContactField, ContactsSortOrder, requestPermissionsAsync } from "expo-contacts";
+import { Fields, getContactsAsync } from "expo-contacts/legacy";
 import { StatusBar } from "expo-status-bar";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Modal,
   Platform,
@@ -21,6 +23,8 @@ import { SHELF, shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
 import { SHOP_NAME } from "../theme";
 import { KeyboardForm } from "../ui";
+
+const OFFER_QR = require("../../assets/paytm-offer-qr.jpg");
 
 type OfferProduct = {
   id: string;
@@ -149,36 +153,125 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-async function readPhonebook(): Promise<Recipient[]> {
+function phoneText(value: unknown): string | null {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as { number?: string; digits?: string };
+  return record.number || record.digits || null;
+}
+
+function contactRow(id: string, name: string, phones: unknown[] | undefined): Recipient | null {
+  for (const phone of phones ?? []) {
+    const raw = phoneText(phone);
+    const digits = raw ? whatsappPhone(raw) : null;
+    if (!raw || !digits) {
+      continue;
+    }
+    return {
+      id: `phone-${id}-${digits}`,
+      name: name.trim() || "No name",
+      phone: raw,
+      selected: true,
+      tag: "Phone Contact",
+    };
+  }
+  return null;
+}
+
+function remember(rows: Recipient[], seen: Set<string>, row: Recipient | null) {
+  if (!row) {
+    return;
+  }
+  const digits = whatsappPhone(row.phone);
+  if (!digits || seen.has(digits)) {
+    return;
+  }
+  seen.add(digits);
+  rows.push(row);
+}
+
+async function readNextPhonebook(): Promise<Recipient[]> {
   const rows: Recipient[] = [];
   const seen = new Set<string>();
   let offset = 0;
   const page = 200;
-  for (;;) {
-    const batch = await Contact.getAllDetails([ContactField.FULL_NAME, ContactField.PHONES], {
-      offset,
-      limit: page,
-      sortOrder: ContactsSortOrder.GivenName,
-    });
+  for (let guard = 0; guard < 40; guard += 1) {
+    const batch = await Contact.getAllDetails(
+      [ContactField.FULL_NAME, ContactField.GIVEN_NAME, ContactField.FAMILY_NAME, ContactField.PHONES],
+      {
+        offset,
+        limit: page,
+        sortOrder: ContactsSortOrder.GivenName,
+      },
+    );
     for (const contact of batch) {
-      const raw = contact.phones?.find((phone) => (phone.number ?? "").replace(/\D/g, "").length >= 8)?.number;
-      const digits = raw ? whatsappPhone(raw) : null;
-      if (!raw || !digits || seen.has(digits)) {
-        continue;
-      }
-      seen.add(digits);
-      rows.push({
-        id: `phone-${contact.id}`,
-        name: contact.fullName?.trim() || "No name",
-        phone: raw,
-        selected: false,
-        tag: "Phone Contact",
-      });
+      const name =
+        contact.fullName || [contact.givenName, contact.familyName].filter(Boolean).join(" ");
+      remember(rows, seen, contactRow(contact.id, name, contact.phones));
     }
     if (batch.length < page) {
       break;
     }
     offset += batch.length;
+  }
+  return rows;
+}
+
+async function readLegacyPhonebook(): Promise<Recipient[]> {
+  const rows: Recipient[] = [];
+  const seen = new Set<string>();
+  let pageOffset = 0;
+  const pageSize = 200;
+  for (let guard = 0; guard < 40; guard += 1) {
+    const response = await getContactsAsync({
+      fields: [Fields.PhoneNumbers, Fields.Name, Fields.FirstName, Fields.LastName],
+      pageSize,
+      pageOffset,
+    });
+    for (const contact of response.data) {
+      const name = contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(" ");
+      remember(rows, seen, contactRow(contact.id, name, contact.phoneNumbers));
+    }
+    if (!response.hasNextPage || response.data.length === 0) {
+      break;
+    }
+    pageOffset += response.data.length;
+  }
+  return rows;
+}
+
+async function readPhonebook(): Promise<Recipient[]> {
+  try {
+    const next = await readNextPhonebook();
+    if (next.length > 0) {
+      return next;
+    }
+  } catch {
+    // Expo Go can miss the new contacts reader. The legacy reader uses the same iPhone address book.
+  }
+  return readLegacyPhonebook();
+}
+
+async function pickFromPhoneContacts(): Promise<Recipient[]> {
+  const rows: Recipient[] = [];
+  const seen = new Set<string>();
+  for (let guard = 0; guard < 40; guard += 1) {
+    const contact = await Contact.presentPicker();
+    if (!contact) {
+      break;
+    }
+    const details = await contact.getDetails([
+      ContactField.FULL_NAME,
+      ContactField.GIVEN_NAME,
+      ContactField.FAMILY_NAME,
+      ContactField.PHONES,
+    ]);
+    const name = details.fullName || [details.givenName, details.familyName].filter(Boolean).join(" ");
+    remember(rows, seen, contactRow(contact.id, name, details.phones));
   }
   return rows;
 }
@@ -219,12 +312,12 @@ export function OfferScreen() {
     },
   ]);
   const [adding, setAdding] = useState(false);
+  const [payQrOpen, setPayQrOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [phonebook, setPhonebook] = useState<Recipient[]>([]);
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const [contactsBlocked, setContactsBlocked] = useState(false);
@@ -312,13 +405,30 @@ export function OfferScreen() {
     showToast(`${person.name} removed`);
   }
 
-  async function loadGrantedContacts() {
-    const live = await readPhonebook();
+  function mergePhonebook(live: Recipient[]) {
     setPhonebook(live);
-    setPickedIds([]);
     setContactsBlocked(false);
-    setImportNote(live.length === 0 ? "No contacts with a phone number are available on this phone yet." : null);
+    if (live.length === 0) {
+      setImportNote("No contacts with a phone number were shared. Allow contacts, then tap Import again.");
+      setImporting(true);
+      return 0;
+    }
+    const existing = new Set(recipients.map((person) => whatsappPhone(person.phone)));
+    const fresh = live.filter((person) => {
+      const digits = whatsappPhone(person.phone);
+      return Boolean(digits) && !existing.has(digits);
+    });
+    if (fresh.length > 0) {
+      setRecipients((current) => [...fresh.map((person) => ({ ...person, selected: true })), ...current]);
+    }
+    setImportNote(null);
     setImporting(true);
+    showToast(
+      fresh.length > 0
+        ? `Imported ${fresh.length} contact${fresh.length === 1 ? "" : "s"} from your iPhone`
+        : "Those contacts are already in the list",
+    );
+    return fresh.length;
   }
 
   async function openImport() {
@@ -329,36 +439,30 @@ export function OfferScreen() {
     setImportNote(null);
     setContactsBlocked(false);
     try {
-      let permission = await getPermissionsAsync();
-      if (permission.status !== "granted") {
-        permission = await requestPermissionsAsync();
-      }
+      const permission = await requestPermissionsAsync();
       if (permission.status !== "granted") {
         setPhonebook([]);
-        setPickedIds([]);
         setContactsBlocked(true);
         setContactsLimited(false);
         setImportNote(
           permission.canAskAgain === false
-            ? "Contacts are turned off. Open Settings, allow Contacts, then come back and tap Import."
-            : "Allow contacts so these numbers can be imported from the phone.",
+            ? "Contacts are turned off. Open Settings, allow Contacts for Expo Go, then come back and tap Import."
+            : "Tap Allow on the iPhone prompt so these numbers can be imported.",
         );
         setImporting(true);
         return;
       }
-      const limited = Platform.OS === "ios" && permission.accessPrivileges === "limited";
-      setContactsLimited(limited);
-      if (limited) {
-        const current = await readPhonebook();
-        if (current.length === 0) {
-          try {
-            await Contact.presentAccessPicker();
-          } catch {
-            // The contact picker was dismissed. The list below shows whatever was shared.
-          }
-        }
+      setContactsLimited(Platform.OS === "ios" && permission.accessPrivileges === "limited");
+      let live: Recipient[] = [];
+      try {
+        live = await readPhonebook();
+      } catch {
+        live = [];
       }
-      await loadGrantedContacts();
+      if (live.length === 0 && Platform.OS === "ios") {
+        live = await pickFromPhoneContacts();
+      }
+      mergePhonebook(live);
     } catch (err: unknown) {
       setPhonebook([]);
       setContactsBlocked(false);
@@ -367,36 +471,6 @@ export function OfferScreen() {
     } finally {
       setImportBusy(false);
     }
-  }
-
-  async function chooseMoreContacts() {
-    setImportBusy(true);
-    try {
-      await Contact.presentAccessPicker();
-      await loadGrantedContacts();
-    } catch (err: unknown) {
-      setImportNote(err instanceof Error ? err.message : "Could not open contact access.");
-    } finally {
-      setImportBusy(false);
-    }
-  }
-
-  function importPicked() {
-    const existing = new Set(recipients.map((person) => whatsappPhone(person.phone)));
-    const addingRows = phonebook.filter(
-      (person) => pickedIds.includes(person.id) && !existing.has(whatsappPhone(person.phone)),
-    );
-    if (addingRows.length === 0) {
-      showToast("Those contacts are already in the list");
-      setImporting(false);
-      return;
-    }
-    setRecipients((current) => [
-      ...addingRows.map((person) => ({ ...person, selected: true })),
-      ...current,
-    ]);
-    setImporting(false);
-    showToast(`Imported ${addingRows.length} contact${addingRows.length === 1 ? "" : "s"}`);
   }
 
   function dispatchTo(person: Recipient, rest: Recipient[], text: string) {
@@ -588,7 +662,12 @@ export function OfferScreen() {
               <Text style={styles.editText}>{editingVoucher ? "Done" : "Edit"}</Text>
             </Pressable>
           </View>
-          <View style={styles.rule}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Pay with Paytm"
+            onPress={() => setPayQrOpen(true)}
+            style={styles.rule}
+          >
             <Ionicons name="qr-code" size={16} color="#00BAF2" />
             <View style={styles.ruleCopy}>
               <Text style={styles.ruleTitle}>Pay with Paytm UPI or QR to redeem</Text>
@@ -596,7 +675,8 @@ export function OfferScreen() {
                 The customer shows {voucher} at the counter and pays on the shop QR for {discount}% off.
               </Text>
             </View>
-          </View>
+            <Ionicons name="chevron-forward" size={16} color="#00BAF2" />
+          </Pressable>
         </View>
 
         <View style={styles.card}>
@@ -730,9 +810,27 @@ export function OfferScreen() {
         </View>
       ) : null}
 
+      <Modal visible={payQrOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPayQrOpen(false)}>
+        <View style={styles.qrBackdrop}>
+          <Pressable style={styles.backdropTap} onPress={() => setPayQrOpen(false)} accessibilityLabel="Close Paytm QR" />
+          <View style={styles.qrSheet}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={() => setPayQrOpen(false)}
+              style={styles.qrClose}
+            >
+              <Ionicons name="close" size={18} color="#64748B" />
+            </Pressable>
+            <Image source={OFFER_QR} style={styles.qrImage} resizeMode="contain" accessibilityLabel="Paytm UPI QR" />
+            <Text style={styles.qrMessage}>Pay with the Paytm app and redeem the offer.</Text>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={adding} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAdding(false)}>
         <KeyboardForm onDismiss={() => setAdding(false)}>
-          <View style={styles.sheet}>
+          <View style={styles.formCard}>
             <Text style={styles.sheetTitle}>Add customer number</Text>
             <TextInput
               value={newName}
@@ -757,28 +855,35 @@ export function OfferScreen() {
         </KeyboardForm>
       </Modal>
 
-      <Modal visible={importing} transparent animationType="slide" onRequestClose={() => setImporting(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setImporting(false)}>
-          <Pressable style={styles.sheet} onPress={() => undefined}>
+      <Modal visible={importing} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setImporting(false)}>
+        <View style={styles.backdrop}>
+          <Pressable style={styles.backdropTap} onPress={() => setImporting(false)} accessibilityLabel="Close contacts" />
+          <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Phone contacts</Text>
             {importNote ? <Text style={styles.personPhone}>{importNote}</Text> : null}
-            {importBusy ? <ActivityIndicator color="#00BAF2" /> : null}
-            {contactsLimited && !contactsBlocked ? (
-              <Pressable onPress={() => void chooseMoreContacts()} style={styles.secondaryBtn}>
-                <Text style={styles.secondaryText}>Choose more contacts</Text>
-              </Pressable>
+            {phonebook.length > 0 ? (
+              <Text style={styles.personPhone}>From the Contacts app on this iPhone.</Text>
+            ) : contactsLimited ? (
+              <Text style={styles.personPhone}>
+                iPhone did not share the full address book. Allow Full Access, or pick people from Contacts.
+              </Text>
             ) : null}
-            <ScrollView style={styles.book} keyboardShouldPersistTaps="handled">
+            {importBusy ? <ActivityIndicator color="#00BAF2" /> : null}
+            <ScrollView style={styles.book} contentContainerStyle={styles.bookContent} keyboardShouldPersistTaps="handled">
+              {phonebook.length === 0 && !importBusy ? (
+                <Text style={styles.empty}>No phone numbers were imported yet.</Text>
+              ) : null}
               {phonebook.map((person) => {
-                const on = pickedIds.includes(person.id);
+                const match = recipients.find((item) => whatsappPhone(item.phone) === whatsappPhone(person.phone));
+                const on = Boolean(match?.selected);
                 return (
                   <Pressable
                     key={person.id}
-                    onPress={() =>
-                      setPickedIds((current) =>
-                        current.includes(person.id) ? current.filter((id) => id !== person.id) : [...current, person.id],
-                      )
-                    }
+                    onPress={() => {
+                      if (match) {
+                        toggle(match.id);
+                      }
+                    }}
                     style={styles.person}
                   >
                     <View style={styles.personCopy}>
@@ -796,13 +901,33 @@ export function OfferScreen() {
               <Pressable onPress={() => void Linking.openSettings()} style={styles.sheetBtn}>
                 <Text style={styles.sheetBtnText}>Open Settings</Text>
               </Pressable>
+            ) : phonebook.length === 0 ? (
+              <Pressable
+                onPress={() => {
+                  setImporting(false);
+                  void (async () => {
+                    setImportBusy(true);
+                    try {
+                      mergePhonebook(await pickFromPhoneContacts());
+                    } catch (err: unknown) {
+                      setImportNote(err instanceof Error ? err.message : "Could not open Contacts.");
+                      setImporting(true);
+                    } finally {
+                      setImportBusy(false);
+                    }
+                  })();
+                }}
+                style={styles.sheetBtn}
+              >
+                <Text style={styles.sheetBtnText}>Choose from iPhone Contacts</Text>
+              </Pressable>
             ) : (
-              <Pressable onPress={importPicked} disabled={pickedIds.length === 0} style={[styles.sheetBtn, pickedIds.length === 0 && styles.sendOff]}>
-                <Text style={styles.sheetBtnText}>Import {pickedIds.length} selected</Text>
+              <Pressable onPress={() => setImporting(false)} style={styles.sheetBtn}>
+                <Text style={styles.sheetBtnText}>{`Done · ${phonebook.length} from iPhone`}</Text>
               </Pressable>
             )}
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -882,7 +1007,7 @@ const styles = StyleSheet.create({
   voucherInput: { color: "#002E6E", fontSize: 14, fontWeight: "900", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#00BAF2", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   editBtn: { backgroundColor: "#E0F7FE", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   editText: { color: "#002E6E", fontSize: 12, fontWeight: "800" },
-  rule: { flexDirection: "row", gap: 8, backgroundColor: "#F0F9FF", borderRadius: 12, borderWidth: 1, borderColor: "#BAE6FD", padding: 10 },
+  rule: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F0F9FF", borderRadius: 12, borderWidth: 1, borderColor: "#BAE6FD", padding: 10 },
   ruleCopy: { flex: 1, gap: 2 },
   ruleTitle: { color: "#002E6E", fontSize: 12, fontWeight: "800" },
   ruleBody: { color: "#475569", fontSize: 12, lineHeight: 17 },
@@ -924,11 +1049,57 @@ const styles = StyleSheet.create({
   error: { color: "#DC2626", fontSize: 13, fontWeight: "700" },
   toast: { position: "absolute", left: 16, right: 16, bottom: 16, backgroundColor: "#0F172A", borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "center", gap: 8 },
   toastText: { color: "#FFFFFF", flex: 1, fontSize: 13, fontWeight: "600" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end", padding: 12 },
-  sheet: { flexShrink: 0, backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, gap: 10 },
+  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end" },
+  backdropTap: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+  formCard: { flexShrink: 0, backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, gap: 10 },
+  sheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 28,
+    gap: 10,
+  },
   sheetTitle: { color: "#002E6E", fontSize: 18, fontWeight: "800" },
   input: { borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, color: "#0F172A", fontSize: 15, fontWeight: "600" },
   sheetBtn: { minHeight: 48, borderRadius: 14, backgroundColor: "#002E6E", alignItems: "center", justifyContent: "center" },
   sheetBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  book: { maxHeight: 280 },
+  book: { maxHeight: 360, flexGrow: 0 },
+  bookContent: { paddingBottom: 4 },
+  qrBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  qrSheet: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 20,
+    gap: 12,
+    alignItems: "center",
+  },
+  qrClose: {
+    alignSelf: "flex-end",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  qrImage: {
+    width: "100%",
+    height: 420,
+  },
+  qrMessage: {
+    color: "#002E6E",
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "800",
+    textAlign: "center",
+  },
 });
