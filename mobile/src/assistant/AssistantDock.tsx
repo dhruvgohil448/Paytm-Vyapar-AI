@@ -5,6 +5,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -63,6 +64,23 @@ function nextId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+type FabPoint = { x: number; y: number };
+
+function clampFab(
+  point: FabPoint,
+  bounds: { width: number; height: number; top: number; bottom: number },
+  size: { width: number; height: number },
+): FabPoint {
+  const minX = 8;
+  const maxX = Math.max(minX, bounds.width - size.width - 8);
+  const minY = bounds.top + 8;
+  const maxY = Math.max(minY, bounds.height - size.height - bounds.bottom - 8);
+  return {
+    x: Math.min(maxX, Math.max(minX, point.x)),
+    y: Math.min(maxY, Math.max(minY, point.y)),
+  };
+}
+
 export function AssistantDock() {
   const demo = useDemo();
   const insets = useSafeAreaInsets();
@@ -75,7 +93,49 @@ export function AssistantDock() {
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: "greet", role: "bot", text: GREETING }]);
   const [remindBill, setRemindBill] = useState<UdharBill | null>(null);
   const [remindLang, setRemindLang] = useState<ReminderLanguage>("hi");
+  const [fabPos, setFabPos] = useState<FabPoint | null>(null);
   const pendingRef = useRef<Pending | null>(null);
+  const fabPosRef = useRef<FabPoint | null>(null);
+  const fabSizeRef = useRef({ width: 148, height: 48 });
+  const dragRef = useRef({ x: 0, y: 0, moved: false });
+  const openChatRef = useRef<() => void>(() => undefined);
+  const boundsRef = useRef({ width: 0, height: 0, top: insets.top, bottom: insets.bottom });
+  boundsRef.current.top = insets.top;
+  boundsRef.current.bottom = insets.bottom;
+  const fabPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        const bounds = boundsRef.current;
+        const size = fabSizeRef.current;
+        const origin = fabPosRef.current ?? {
+          x: bounds.width - size.width - 16,
+          y: bounds.height - size.height - bounds.bottom - 92,
+        };
+        const parked = clampFab(origin, bounds, size);
+        dragRef.current = { x: parked.x, y: parked.y, moved: false };
+      },
+      onPanResponderMove: (_event, gesture) => {
+        if (Math.abs(gesture.dx) > 6 || Math.abs(gesture.dy) > 6) {
+          dragRef.current.moved = true;
+        }
+        const next = clampFab(
+          { x: dragRef.current.x + gesture.dx, y: dragRef.current.y + gesture.dy },
+          boundsRef.current,
+          fabSizeRef.current,
+        );
+        fabPosRef.current = next;
+        setFabPos(next);
+      },
+      onPanResponderRelease: () => {
+        if (!dragRef.current.moved) {
+          openChatRef.current();
+        }
+      },
+    }),
+  ).current;
   const busyRef = useRef(false);
   const listeningRef = useRef(false);
   const finishingRef = useRef(false);
@@ -126,6 +186,7 @@ export function AssistantDock() {
       return current;
     });
   }
+  openChatRef.current = openChat;
 
   function closeChat() {
     setOpen(false);
@@ -469,15 +530,34 @@ export function AssistantDock() {
   return (
     <>
       {open ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sahayak"
-          onPress={openChat}
-          style={[styles.fab, { bottom: insets.bottom + 92 }]}
+        <View
+          pointerEvents="box-none"
+          style={styles.fabLayer}
+          onLayout={(event) => {
+            boundsRef.current = {
+              width: event.nativeEvent.layout.width,
+              height: event.nativeEvent.layout.height,
+              top: insets.top,
+              bottom: insets.bottom,
+            };
+          }}
         >
-          <Ionicons name="chatbubble-ellipses" size={20} color="#FFFFFF" />
-          <Text style={styles.fabText}>Sahayak</Text>
-        </Pressable>
+          <View
+            accessibilityRole="button"
+            accessibilityLabel="Sahayak"
+            onLayout={(event) => {
+              fabSizeRef.current = {
+                width: event.nativeEvent.layout.width,
+                height: event.nativeEvent.layout.height,
+              };
+            }}
+            style={[styles.fab, fabPos ? { left: fabPos.x, top: fabPos.y } : { right: 16, bottom: insets.bottom + 92 }]}
+            {...fabPan.panHandlers}
+          >
+            <Ionicons name="chatbubble-ellipses" size={20} color="#FFFFFF" />
+            <Text style={styles.fabText}>Sahayak</Text>
+          </View>
+        </View>
       )}
       <Modal visible={open} transparent animationType="slide" onRequestClose={closeChat}>
         <KeyboardAvoidingView style={styles.avoid} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -691,9 +771,15 @@ function go(screen: OpenScreen) {
 }
 
 const styles = StyleSheet.create({
+  fabLayer: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   fab: {
     position: "absolute",
-    right: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
