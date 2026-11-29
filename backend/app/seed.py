@@ -43,12 +43,12 @@ ANNUAL = Decimal("58.40")
 # name, burn per day, runway hours, restock cost. Hours are the forecast target
 # after weekend and festival multipliers, so the alert stays stable.
 RAMESH_CATALOG: tuple[tuple[str, str, str, str], ...] = (
-    ("Sugar", "12", "18", "300.00"),
+    ("Sugar", "12", "8", "300.00"),
     ("Mustard oil", "4", "20", "180.00"),
-    ("Tea", "3", "16", "90.00"),
+    ("Tea", "3", "10", "90.00"),
     ("Milk powder", "2", "22", "220.00"),
-    ("Turmeric", "1", "14", "80.00"),
-    ("Toor dal", "5", "30", "140.00"),
+    ("Turmeric", "1", "6", "80.00"),
+    ("Toor dal", "5", "14", "140.00"),
     ("Rice", "8", "40", "60.00"),
     ("Maggi", "10", "36", "14.00"),
     ("Sunflower oil", "3", "44", "160.00"),
