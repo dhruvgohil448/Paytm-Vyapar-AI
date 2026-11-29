@@ -1,13 +1,13 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import { colors } from "../theme";
-import { BackButton, ErrorNote, PageTitle, PrimaryButton, ScreenScroll } from "../ui";
+import { BackButton, ErrorNote, KeyboardForm, PageTitle, PrimaryButton, ScreenScroll } from "../ui";
 
 type Props = NativeStackScreenProps<MerchantStackParamList, "AddStock">;
 
@@ -95,15 +95,9 @@ export function AddRestockModal({ visible, onClose }: { visible: boolean; onClos
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={modalStyles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      <KeyboardForm onDismiss={onClose}>
         <View style={modalStyles.cardWrap}>
-          <ScrollView
-            style={modalStyles.card}
-            contentContainerStyle={modalStyles.cardContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+          <View style={modalStyles.cardContent}>
             <View style={modalStyles.header}>
               <View style={modalStyles.iconBox}>
                 <Ionicons name="cube-outline" size={22} color={MODAL_NAVY} />
@@ -247,9 +241,9 @@ export function AddRestockModal({ visible, onClose }: { visible: boolean; onClos
             >
               <Text style={modalStyles.confirmBtnText}>{demo.busy ? "Confirming..." : "Confirm Restock"}</Text>
             </Pressable>
-          </ScrollView>
+          </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </Modal>
   );
 }
@@ -508,15 +502,8 @@ const styles = StyleSheet.create({
 });
 
 const modalStyles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.56)",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 24,
-  },
   cardWrap: {
-    maxHeight: "92%",
+    flexShrink: 0,
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
     overflow: "hidden",
@@ -525,9 +512,6 @@ const modalStyles = StyleSheet.create({
     shadowOpacity: 0.24,
     shadowRadius: 28,
     elevation: 10,
-  },
-  card: {
-    flexGrow: 0,
   },
   cardContent: {
     padding: 20,

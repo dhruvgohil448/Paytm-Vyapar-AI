@@ -7,7 +7,7 @@ import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import { cardShadow, colors, rupee } from "../theme";
 import { phoneLabel, udharTotal, type UdharBill } from "../udhar";
-import { BackButton, ScreenScroll } from "../ui";
+import { BackButton, KeyboardForm, ScreenScroll } from "../ui";
 import { RemindLanguageSheet } from "./RemindLanguageSheet";
 
 type Props = NativeStackScreenProps<MerchantStackParamList, "Udhar">;
@@ -142,9 +142,9 @@ export function UdharScreen({ navigation }: Props) {
       )}
     </ScreenScroll>
 
-      <Modal visible={adding} transparent animationType="fade" onRequestClose={closeForm}>
-        <Pressable style={styles.backdrop} onPress={closeForm}>
-          <Pressable style={styles.form} onPress={() => undefined}>
+      <Modal visible={adding} transparent animationType="fade" statusBarTranslucent onRequestClose={closeForm}>
+        <KeyboardForm onDismiss={closeForm}>
+          <View style={styles.form}>
             <Text style={styles.formTitle}>Add Udhar</Text>
             <TextInput value={name} onChangeText={setName} placeholder="Customer name" placeholderTextColor="#94A3B8" style={styles.input} />
             <TextInput
@@ -168,8 +168,8 @@ export function UdharScreen({ navigation }: Props) {
             <Pressable accessibilityRole="button" onPress={saveBill} style={styles.save}>
               <Text style={styles.saveText}>Save udhar</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </KeyboardForm>
       </Modal>
       <RemindLanguageSheet
         bill={remindBill}
@@ -344,6 +344,7 @@ const styles = StyleSheet.create({
     padding: 22,
   },
   form: {
+    flexShrink: 0,
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
     padding: 16,

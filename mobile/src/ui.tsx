@@ -1,13 +1,42 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { alertColors, cardShadow, colors, hoursLabel } from "./theme";
 
 export function ScreenScroll({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={styles.scrollView}
+      contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 48 }]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
+    >
       {children}
+    </ScrollView>
+  );
+}
+
+export function KeyboardForm({ children, onDismiss }: { children: ReactNode; onDismiss?: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <ScrollView
+      style={styles.formScroll}
+      contentContainerStyle={[
+        styles.formContent,
+        { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 28 },
+      ]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
+      showsVerticalScrollIndicator={false}
+    >
+      {onDismiss ? <Pressable style={styles.formDismiss} onPress={onDismiss} accessibilityLabel="Close" /> : null}
+      {children}
+      {onDismiss ? <Pressable style={styles.formDismiss} onPress={onDismiss} accessibilityLabel="Close" /> : null}
     </ScrollView>
   );
 }
@@ -154,6 +183,18 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
     gap: 12,
+  },
+  formScroll: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.56)",
+  },
+  formContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+  },
+  formDismiss: {
+    flexGrow: 1,
+    minHeight: 24,
   },
   search: {
     flexDirection: "row",

@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SHELF, shelfFor } from "../catalog";
 import { useDemo } from "../DemoContext";
 import { SHOP_NAME } from "../theme";
+import { KeyboardForm } from "../ui";
 
 type OfferProduct = {
   id: string;
@@ -467,7 +468,14 @@ export function OfferScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+      >
         {openedName ? (
           <View style={styles.progress}>
             <Text style={styles.progressTitle}>WhatsApp is open for {openedName}</Text>
@@ -722,9 +730,9 @@ export function OfferScreen() {
         </View>
       ) : null}
 
-      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setAdding(false)}>
-          <Pressable style={styles.sheet} onPress={() => undefined}>
+      <Modal visible={adding} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAdding(false)}>
+        <KeyboardForm onDismiss={() => setAdding(false)}>
+          <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Add customer number</Text>
             <TextInput
               value={newName}
@@ -745,8 +753,8 @@ export function OfferScreen() {
             <Pressable onPress={saveContact} style={styles.sheetBtn}>
               <Text style={styles.sheetBtnText}>Add and select</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </KeyboardForm>
       </Modal>
 
       <Modal visible={importing} transparent animationType="slide" onRequestClose={() => setImporting(false)}>
@@ -802,6 +810,7 @@ export function OfferScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F5F7FA" },
+  fill: { flex: 1 },
   header: {
     backgroundColor: "#002E6E",
     paddingHorizontal: 16,
@@ -916,7 +925,7 @@ const styles = StyleSheet.create({
   toast: { position: "absolute", left: 16, right: 16, bottom: 16, backgroundColor: "#0F172A", borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "center", gap: 8 },
   toastText: { color: "#FFFFFF", flex: 1, fontSize: 13, fontWeight: "600" },
   backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end", padding: 12 },
-  sheet: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, gap: 10, maxHeight: "80%" },
+  sheet: { flexShrink: 0, backgroundColor: "#FFFFFF", borderRadius: 24, padding: 16, gap: 10 },
   sheetTitle: { color: "#002E6E", fontSize: 18, fontWeight: "800" },
   input: { borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, color: "#0F172A", fontSize: 15, fontWeight: "600" },
   sheetBtn: { minHeight: 48, borderRadius: 14, backgroundColor: "#002E6E", alignItems: "center", justifyContent: "center" },

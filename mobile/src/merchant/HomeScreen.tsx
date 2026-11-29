@@ -5,15 +5,12 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -27,7 +24,7 @@ import type { MerchantStackParamList, MerchantTabParamList } from "../navigation
 import { colors, rupee, SHOP_NAME } from "../theme";
 import { phoneLabel, udharTotal, type UdharBill } from "../udhar";
 import { WHOLESALERS } from "../vendors";
-import { ErrorNote } from "../ui";
+import { ErrorNote, KeyboardForm } from "../ui";
 import { PaytmTodaySheet, paytmReceiptsToday, paytmTotalToday } from "./PaytmTodayScreen";
 import { RemindLanguageSheet } from "./RemindLanguageSheet";
 import { vendorDueTotal, VendorDuesSheet } from "./VendorDuesScreen";
@@ -58,7 +55,6 @@ function quantityLabel(value: string, unit: string): string {
 export function HomeScreen({ navigation }: Props) {
   const demo = useDemo();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
   const focused = useIsFocused();
   const today = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   const dueToday = demo.inventory.filter((item) => item.alert === "RED");
@@ -387,21 +383,9 @@ export function HomeScreen({ navigation }: Props) {
       </ScrollView>
 
       <Modal visible={editingCash} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEditingCash(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={[
-            styles.sheetBackdrop,
-            {
-              paddingTop: insets.top + 16,
-              paddingBottom: Math.max(insets.bottom, 16),
-              paddingLeft: Math.max(insets.left, 14),
-              paddingRight: Math.max(insets.right, 14),
-            },
-          ]}
-        >
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingCash(false)} />
-          <View style={[styles.popup, { maxHeight: Math.min(580, windowHeight - insets.top - insets.bottom - 32) }]}>
-            <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.popupBody}>
+        <KeyboardForm onDismiss={() => setEditingCash(false)}>
+          <View style={styles.popup}>
+            <View style={styles.popupBody}>
               <View style={styles.popupHead}>
                 <View style={styles.popupMark}>
                   <Ionicons name="wallet" size={18} color="#10B981" />
@@ -486,19 +470,15 @@ export function HomeScreen({ navigation }: Props) {
               <Pressable onPress={saveCash} style={styles.saveCash}>
                 <Text style={styles.saveCashText}>Save Cash Balance</Text>
               </Pressable>
-            </ScrollView>
+            </View>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardForm>
       </Modal>
 
       <Modal visible={payingPaytm} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPayingPaytm(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
-          <Pressable
-            style={[styles.sheetBackdrop, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
-            onPress={() => setPayingPaytm(false)}
-          >
-            <Pressable style={styles.popup} onPress={() => undefined}>
-              <View style={styles.popupBody}>
+        <KeyboardForm onDismiss={() => setPayingPaytm(false)}>
+          <View style={styles.popup}>
+            <View style={styles.popupBody}>
                 <View style={styles.popupHead}>
                   <View style={styles.popupTitles}>
                     <Text style={styles.popupTitle} numberOfLines={1}>Pay Paytm</Text>
@@ -539,10 +519,9 @@ export function HomeScreen({ navigation }: Props) {
                 >
                   <Text style={styles.saveCashText}>Pay {rupee(paytmPending.toFixed(2))}</Text>
                 </Pressable>
-              </View>
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
+            </View>
+          </View>
+        </KeyboardForm>
       </Modal>
 
       <RemindLanguageSheet
@@ -1110,7 +1089,7 @@ const styles = StyleSheet.create({
   popup: {
     width: "100%",
     maxWidth: 460,
-    flexShrink: 1,
+    flexShrink: 0,
     alignSelf: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 24,

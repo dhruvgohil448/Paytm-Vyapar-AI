@@ -251,8 +251,11 @@ export function StockScreen({ navigation }: Props) {
       </View>
       <ScrollView
         ref={listRef}
+        style={styles.listScroll}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
         {isEmpty ? <Text style={styles.empty}>{emptyMessage(filter, query)}</Text> : null}
@@ -350,6 +353,9 @@ const styles = StyleSheet.create({
   capsuleTextActive: {
     color: "#FFFFFF",
     fontWeight: "800",
+  },
+  listScroll: {
+    flex: 1,
   },
   list: {
     paddingHorizontal: 16,

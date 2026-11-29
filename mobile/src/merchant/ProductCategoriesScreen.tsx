@@ -1,24 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import {
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { shelfFor, shelfImage } from "../catalog";
 import { useDemo } from "../DemoContext";
 import type { MerchantStackParamList } from "../navigation";
 import { cardShadow, colors, rupee } from "../theme";
-import { AlertPill, BackButton, PageTitle, PrimaryButton, RunwayBar, RunwayLabel, SecondaryButton } from "../ui";
+import { AlertPill, BackButton, KeyboardForm, PageTitle, PrimaryButton, RunwayBar, RunwayLabel, SecondaryButton } from "../ui";
 
 type Props = NativeStackScreenProps<MerchantStackParamList, "ProductCategories">;
 
@@ -153,12 +142,8 @@ export function ProductCategoriesScreen({ navigation, route }: Props) {
         ))}
       </ScrollView>
 
-      <Modal visible={modalOpen} transparent animationType="fade" onRequestClose={closeModal}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.modalBackdrop}
-        >
-          <Pressable style={StyleSheet.absoluteFill} onPress={closeModal} />
+      <Modal visible={modalOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={closeModal}>
+        <KeyboardForm onDismiss={closeModal}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Add {sku} category</Text>
             <Text style={styles.modalSub}>Add a variety, brand, or pack type sold in your shop.</Text>
@@ -218,7 +203,7 @@ export function ProductCategoriesScreen({ navigation, route }: Props) {
               </View>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardForm>
       </Modal>
     </View>
   );
@@ -348,6 +333,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalCard: {
+    flexShrink: 0,
     backgroundColor: colors.card,
     borderRadius: 22,
     padding: 18,

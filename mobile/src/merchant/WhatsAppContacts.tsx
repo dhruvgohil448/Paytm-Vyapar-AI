@@ -350,6 +350,8 @@ export function WhatsAppContacts({
         data={shown}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.header}>

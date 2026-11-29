@@ -359,6 +359,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       channel: sample.channel,
     };
     setPaytmTestReceipts((current) => [entry, ...current]);
+    setBankBalance((current) => (Number(current) + gross).toFixed(2));
   }, []);
 
   const addStockItem = useCallback(
